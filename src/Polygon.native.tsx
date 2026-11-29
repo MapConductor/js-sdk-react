@@ -106,25 +106,25 @@ function syncPolygonState(target: PolygonState, source: PolygonState): void {
   if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }
 
-interface PolygonCommonProps {
+interface PolygonCommonProps<TExtra extends Serializable = Serializable> {
   id?: string | null;
   strokeColor?: string;
   strokeWidth?: number;
   fillColor?: string;
   geodesic?: boolean;
   zIndex?: number;
-  extra?: Serializable | null;
-  onClick?: OnPolygonEventHandler | null;
+  extra?: TExtra | null;
+  onClick?: OnPolygonEventHandler<TExtra> | null;
 }
 
-export interface PolygonPointsProps extends PolygonCommonProps {
+export interface PolygonPointsProps<TExtra extends Serializable = Serializable> extends PolygonCommonProps<TExtra> {
   state?: never;
   points: GeoPoint[];
   holes?: GeoPoint[][];
   bounds?: never;
 }
 
-export interface PolygonBoundsProps extends PolygonCommonProps {
+export interface PolygonBoundsProps<TExtra extends Serializable = Serializable> extends PolygonCommonProps<TExtra> {
   state?: never;
   points?: never;
   holes?: never;
@@ -134,8 +134,8 @@ export interface PolygonBoundsProps extends PolygonCommonProps {
 export type PolygonProps = PolygonStateProps | PolygonPointsProps | PolygonBoundsProps;
 
 export function Polygon(props: PolygonStateProps): null;
-export function Polygon(props: PolygonPointsProps): React.ReactElement | null;
-export function Polygon(props: PolygonBoundsProps): React.ReactElement | null;
+export function Polygon<TExtra extends Serializable = Serializable>(props: PolygonPointsProps<TExtra>): React.ReactElement | null;
+export function Polygon<TExtra extends Serializable = Serializable>(props: PolygonBoundsProps<TExtra>): React.ReactElement | null;
 export function Polygon(props: PolygonProps): React.ReactElement | null {
   if (isPolygonPointsProps(props)) return <PolygonFromPointsProps {...props} />;
   if (isPolygonBoundsProps(props)) return <PolygonFromBoundsProps {...props} />;

@@ -77,7 +77,7 @@ function syncCircleState(target: CircleState, source: CircleState): void {
     if (target.onAdded !== source.onAdded) target.onAdded = source.onAdded;
 }
 
-export interface CirclePositionProps {
+export interface CirclePositionProps<TExtra extends Serializable = Serializable> {
     state?: never;
     center: GeoPoint;
     radiusMeters: number;
@@ -88,8 +88,8 @@ export interface CirclePositionProps {
     zIndex?: number | null;
     geodesic?: boolean;
     clickable?: boolean;
-    extra?: Serializable | null;
-    onClick?: OnCircleEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnCircleEventHandler<TExtra> | null;
 }
 
 export type CircleProps = CircleStateProps | CirclePositionProps;
@@ -99,7 +99,7 @@ export type CircleProps = CircleStateProps | CirclePositionProps;
  * `CircleCompose.kt#Circle(center, ...)`.
  */
 export function Circle(props: CircleStateProps): null;
-export function Circle(props: CirclePositionProps): React.ReactElement | null;
+export function Circle<TExtra extends Serializable = Serializable>(props: CirclePositionProps<TExtra>): React.ReactElement | null;
 export function Circle(props: CircleProps): React.ReactElement | null {
     if (isCirclePositionProps(props)) {
         return <CircleFromPositionProps {...props} />;

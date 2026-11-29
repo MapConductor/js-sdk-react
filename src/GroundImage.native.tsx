@@ -32,21 +32,21 @@ function GroundImageWithState({ state }: GroundImageStateProps): null {
   return null;
 }
 
-export interface GroundImageBoundsProps {
+export interface GroundImageBoundsProps<TExtra extends Serializable = Serializable> {
   state?: never;
   bounds: GeoRectBounds;
   imageUrl: string;
   opacity?: number;
   tileSize?: number;
   id?: string | null;
-  extra?: Serializable | null;
-  onClick?: OnGroundImageEventHandler | null;
+  extra?: TExtra | null;
+  onClick?: OnGroundImageEventHandler<TExtra> | null;
 }
 
 export type GroundImageProps = GroundImageStateProps | GroundImageBoundsProps;
 
 export function GroundImage(props: GroundImageStateProps): null;
-export function GroundImage(props: GroundImageBoundsProps): React.ReactElement | null;
+export function GroundImage<TExtra extends Serializable = Serializable>(props: GroundImageBoundsProps<TExtra>): React.ReactElement | null;
 export function GroundImage(props: GroundImageProps): React.ReactElement | null {
   if (props.state === undefined) return <GroundImageFromBoundsProps {...props} />;
   return <GroundImageWithState state={props.state} />;
