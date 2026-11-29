@@ -1,9 +1,9 @@
 export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-CJDejYDF.js';
-import { M as MapViewScope } from './MapViewScope-C_ngc8n9.js';
-export { a as MapViewScopeProvider } from './MapViewScope-C_ngc8n9.js';
+import { M as MapViewScope } from './MapViewScope-dLRR3Goj.js';
+export { a as MapViewScopeProvider } from './MapViewScope-dLRR3Goj.js';
 import * as React from 'react';
 import React__default, { CSSProperties, ReactNode } from 'react';
-import { MarkerState, GeoPoint, MarkerIcon, MarkerAnimation, Serializable, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
+import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
 export { I as InfoBubbleEntry, M as MarkerAnimationStore } from './MarkerAnimationStore-Dm7KU-2L.js';
 
 /**
@@ -51,7 +51,7 @@ interface MarkersProps extends AddProgressCallbacks {
  * Mirrors `MarkerCompose.kt#Markers(states)`.
  */
 declare function Markers({ states, onAddStart, onAddProgress, onAddEnd }: MarkersProps): null;
-interface MarkerPositionProps {
+interface MarkerPositionProps<TExtra extends Serializable = Serializable> {
     state?: never;
     position: GeoPoint;
     id?: string | null;
@@ -60,13 +60,13 @@ interface MarkerPositionProps {
     draggable?: boolean;
     icon?: MarkerIcon | null;
     animation?: MarkerAnimation | null;
-    extra?: Serializable | null;
-    onClick?: OnMarkerEventHandler | null;
-    onDragStart?: OnMarkerEventHandler | null;
-    onDrag?: OnMarkerEventHandler | null;
-    onDragEnd?: OnMarkerEventHandler | null;
-    onAnimateStart?: OnMarkerEventHandler | null;
-    onAnimateEnd?: OnMarkerEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnMarkerEventHandler<TExtra> | null;
+    onDragStart?: OnMarkerEventHandler<TExtra> | null;
+    onDrag?: OnMarkerEventHandler<TExtra> | null;
+    onDragEnd?: OnMarkerEventHandler<TExtra> | null;
+    onAnimateStart?: OnMarkerEventHandler<TExtra> | null;
+    onAnimateEnd?: OnMarkerEventHandler<TExtra> | null;
 }
 type MarkerProps = MarkerStateProps | MarkerPositionProps;
 /**
@@ -74,7 +74,7 @@ type MarkerProps = MarkerStateProps | MarkerPositionProps;
  * `MarkerCompose.kt#Marker(position, ...)`.
  */
 declare function Marker(props: MarkerStateProps): null;
-declare function Marker(props: MarkerPositionProps): React__default.ReactElement | null;
+declare function Marker<TExtra extends Serializable = Serializable>(props: MarkerPositionProps<TExtra>): React__default.ReactElement | null;
 
 interface CircleStateProps {
     state: CircleState;
@@ -95,7 +95,7 @@ interface CirclesProps extends AddProgressCallbacks {
  * first object, which takes the new values in place.
  */
 declare function Circles({ states, onAddStart, onAddProgress, onAddEnd }: CirclesProps): null;
-interface CirclePositionProps {
+interface CirclePositionProps<TExtra extends Serializable = Serializable> {
     state?: never;
     center: GeoPoint;
     radiusMeters: number;
@@ -106,8 +106,8 @@ interface CirclePositionProps {
     zIndex?: number | null;
     geodesic?: boolean;
     clickable?: boolean;
-    extra?: Serializable | null;
-    onClick?: OnCircleEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnCircleEventHandler<TExtra> | null;
 }
 type CircleProps = CircleStateProps | CirclePositionProps;
 /**
@@ -115,7 +115,7 @@ type CircleProps = CircleStateProps | CirclePositionProps;
  * `CircleCompose.kt#Circle(center, ...)`.
  */
 declare function Circle(props: CircleStateProps): null;
-declare function Circle(props: CirclePositionProps): React__default.ReactElement | null;
+declare function Circle<TExtra extends Serializable = Serializable>(props: CirclePositionProps<TExtra>): React__default.ReactElement | null;
 
 interface PolygonStateProps {
     state: PolygonState;
@@ -130,7 +130,7 @@ interface PolygonsProps extends AddProgressCallbacks {
  * Mirrors `PolygonComponent.kt#Polygons(states)` and the `<Markers>` collection.
  */
 declare function Polygons({ states, onAddStart, onAddProgress, onAddEnd }: PolygonsProps): null;
-interface PolygonCommonProps {
+interface PolygonCommonProps<TExtra extends Serializable = Serializable> {
     id?: string | null;
     strokeColor?: string;
     strokeWidth?: number;
@@ -138,16 +138,16 @@ interface PolygonCommonProps {
     geodesic?: boolean;
     clickable?: boolean;
     zIndex?: number;
-    extra?: Serializable | null;
-    onClick?: OnPolygonEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnPolygonEventHandler<TExtra> | null;
 }
-interface PolygonPointsProps extends PolygonCommonProps {
+interface PolygonPointsProps<TExtra extends Serializable = Serializable> extends PolygonCommonProps<TExtra> {
     state?: never;
     points: GeoPoint[];
     holes?: GeoPoint[][];
     bounds?: never;
 }
-interface PolygonBoundsProps extends PolygonCommonProps {
+interface PolygonBoundsProps<TExtra extends Serializable = Serializable> extends PolygonCommonProps<TExtra> {
     state?: never;
     points?: never;
     holes?: never;
@@ -160,8 +160,8 @@ type PolygonProps = PolygonStateProps | PolygonPointsProps | PolygonBoundsProps;
  * `PolygonComponent.kt#Polygon(bounds, ...)`.
  */
 declare function Polygon(props: PolygonStateProps): null;
-declare function Polygon(props: PolygonPointsProps): React__default.ReactElement | null;
-declare function Polygon(props: PolygonBoundsProps): React__default.ReactElement | null;
+declare function Polygon<TExtra extends Serializable = Serializable>(props: PolygonPointsProps<TExtra>): React__default.ReactElement | null;
+declare function Polygon<TExtra extends Serializable = Serializable>(props: PolygonBoundsProps<TExtra>): React__default.ReactElement | null;
 
 interface PolylineStateProps {
     state: PolylineState;
@@ -181,22 +181,22 @@ interface PolylinesProps extends AddProgressCallbacks {
  * first object, which takes the new values in place.
  */
 declare function Polylines({ states, onAddStart, onAddProgress, onAddEnd }: PolylinesProps): null;
-interface PolylineCommonProps {
+interface PolylineCommonProps<TExtra extends Serializable = Serializable> {
     id?: string | null;
     strokeColor?: string;
     strokeWidth?: number;
     geodesic?: boolean;
     clickable?: boolean;
     zIndex?: number;
-    extra?: Serializable | null;
-    onClick?: OnPolylineEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnPolylineEventHandler<TExtra> | null;
 }
-interface PolylinePointsProps extends PolylineCommonProps {
+interface PolylinePointsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
     state?: never;
     points: GeoPoint[];
     bounds?: never;
 }
-interface PolylineBoundsProps extends PolylineCommonProps {
+interface PolylineBoundsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
     state?: never;
     points?: never;
     bounds: GeoRectBounds;
@@ -208,15 +208,15 @@ type PolylineProps = PolylineStateProps | PolylinePointsProps | PolylineBoundsPr
  * `PolylineComponent.kt#Polyline(bounds, ...)`.
  */
 declare function Polyline(props: PolylineStateProps): null;
-declare function Polyline(props: PolylinePointsProps): React__default.ReactElement | null;
-declare function Polyline(props: PolylineBoundsProps): React__default.ReactElement | null;
+declare function Polyline<TExtra extends Serializable = Serializable>(props: PolylinePointsProps<TExtra>): React__default.ReactElement | null;
+declare function Polyline<TExtra extends Serializable = Serializable>(props: PolylineBoundsProps<TExtra>): React__default.ReactElement | null;
 
 interface GroundImageStateProps {
     state: GroundImageState;
     bounds?: never;
     imageUrl?: never;
 }
-interface GroundImageBoundsProps {
+interface GroundImageBoundsProps<TExtra extends Serializable = Serializable> {
     state?: never;
     bounds: GeoRectBounds;
     imageUrl: string;
@@ -224,8 +224,8 @@ interface GroundImageBoundsProps {
     tileSize?: number;
     clickable?: boolean;
     id?: string | null;
-    extra?: Serializable | null;
-    onClick?: OnGroundImageEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnGroundImageEventHandler<TExtra> | null;
 }
 /**
  * Registers a ground image overlay. Mirrors
@@ -234,7 +234,7 @@ interface GroundImageBoundsProps {
  */
 type GroundImageProps = GroundImageStateProps | GroundImageBoundsProps;
 declare function GroundImage(props: GroundImageStateProps): null;
-declare function GroundImage(props: GroundImageBoundsProps): React__default.ReactElement | null;
+declare function GroundImage<TExtra extends Serializable = Serializable>(props: GroundImageBoundsProps<TExtra>): React__default.ReactElement | null;
 
 interface RasterLayerStateProps {
     state: RasterLayerState;

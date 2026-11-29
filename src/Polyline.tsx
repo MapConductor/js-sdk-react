@@ -76,24 +76,24 @@ function syncPolylineState(target: PolylineState, source: PolylineState): void {
     if (target.onAdded !== source.onAdded) target.onAdded = source.onAdded;
 }
 
-interface PolylineCommonProps {
+interface PolylineCommonProps<TExtra extends Serializable = Serializable> {
     id?: string | null;
     strokeColor?: string;
     strokeWidth?: number;
     geodesic?: boolean;
     clickable?: boolean;
     zIndex?: number;
-    extra?: Serializable | null;
-    onClick?: OnPolylineEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnPolylineEventHandler<TExtra> | null;
 }
 
-export interface PolylinePointsProps extends PolylineCommonProps {
+export interface PolylinePointsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
     state?: never;
     points: GeoPoint[];
     bounds?: never;
 }
 
-export interface PolylineBoundsProps extends PolylineCommonProps {
+export interface PolylineBoundsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
     state?: never;
     points?: never;
     bounds: GeoRectBounds;
@@ -107,8 +107,8 @@ export type PolylineProps = PolylineStateProps | PolylinePointsProps | PolylineB
  * `PolylineComponent.kt#Polyline(bounds, ...)`.
  */
 export function Polyline(props: PolylineStateProps): null;
-export function Polyline(props: PolylinePointsProps): React.ReactElement | null;
-export function Polyline(props: PolylineBoundsProps): React.ReactElement | null;
+export function Polyline<TExtra extends Serializable = Serializable>(props: PolylinePointsProps<TExtra>): React.ReactElement | null;
+export function Polyline<TExtra extends Serializable = Serializable>(props: PolylineBoundsProps<TExtra>): React.ReactElement | null;
 export function Polyline(props: PolylineProps): React.ReactElement | null {
     if (isPolylinePointsProps(props)) {
         return <PolylineFromPointsProps {...props} />;

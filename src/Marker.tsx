@@ -107,7 +107,7 @@ function syncMarkerState(target: MarkerState, source: MarkerState): void {
     if (target.onAdded !== source.onAdded) target.onAdded = source.onAdded;
 }
 
-export interface MarkerPositionProps {
+export interface MarkerPositionProps<TExtra extends Serializable = Serializable> {
     state?: never;
     position: GeoPoint;
     id?: string | null;
@@ -116,13 +116,13 @@ export interface MarkerPositionProps {
     draggable?: boolean;
     icon?: MarkerIcon | null;
     animation?: MarkerAnimation | null;
-    extra?: Serializable | null;
-    onClick?: OnMarkerEventHandler | null;
-    onDragStart?: OnMarkerEventHandler | null;
-    onDrag?: OnMarkerEventHandler | null;
-    onDragEnd?: OnMarkerEventHandler | null;
-    onAnimateStart?: OnMarkerEventHandler | null;
-    onAnimateEnd?: OnMarkerEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnMarkerEventHandler<TExtra> | null;
+    onDragStart?: OnMarkerEventHandler<TExtra> | null;
+    onDrag?: OnMarkerEventHandler<TExtra> | null;
+    onDragEnd?: OnMarkerEventHandler<TExtra> | null;
+    onAnimateStart?: OnMarkerEventHandler<TExtra> | null;
+    onAnimateEnd?: OnMarkerEventHandler<TExtra> | null;
 }
 
 export type MarkerProps = MarkerStateProps | MarkerPositionProps;
@@ -132,7 +132,7 @@ export type MarkerProps = MarkerStateProps | MarkerPositionProps;
  * `MarkerCompose.kt#Marker(position, ...)`.
  */
 export function Marker(props: MarkerStateProps): null;
-export function Marker(props: MarkerPositionProps): React.ReactElement | null;
+export function Marker<TExtra extends Serializable = Serializable>(props: MarkerPositionProps<TExtra>): React.ReactElement | null;
 export function Marker(props: MarkerProps): React.ReactElement | null {
     if (isMarkerPositionProps(props)) {
         return <MarkerFromPositionProps {...props} />;
