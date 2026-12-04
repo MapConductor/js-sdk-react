@@ -1,43 +1,11 @@
-export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-CJDejYDF.js';
+import { A as AddProgressCallbacks } from './MapServiceRegistryContext-D7CzOR6m.js';
+export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-D7CzOR6m.js';
 import { M as MapViewScope } from './MapViewScope-dLRR3Goj.js';
 export { a as MapViewScopeProvider } from './MapViewScope-dLRR3Goj.js';
 import * as React from 'react';
 import React__default, { CSSProperties, ReactNode } from 'react';
 import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
 export { I as InfoBubbleEntry, M as MarkerAnimationStore } from './MarkerAnimationStore-Dm7KU-2L.js';
-
-/**
- * How far a collection (`<Markers>`, `<Circles>`, `<Polylines>`, `<Polygons>`)
- * is with putting its states on the map: for a list of thousands, the screen
- * shows nothing until they are drawn, and these say that work is going on.
- *
- * "On the map" is what each state's `onAdded` means: drawn natively, or, for a
- * state drawn in tiles, its tiles handed to the map. The work does not end
- * there for tiles, so the collection also counts as busy while its tiles are
- * being drawn ({@link AddProgressTracker.drawingChanged}): after a filter
- * change, and while the camera moves to where tiles are not drawn yet.
- *
- * - `onAddStart(total)`: a list was handed over, or tiles have been drawn for
- *   {@link DRAW_START_DELAY_MS} without one; `total` is how many states the
- *   list brought that are not on the map yet (0 when it only removed or
- *   updated states, or for tiles alone). An empty list after an empty one
- *   calls nothing.
- * - `onAddProgress(added, total)`: how many of them are on the map so far, at
- *   most every 100 ms, and once more with `added === total` before the end
- *   when `total` is not 0.
- * - `onAddEnd(total)`: all of them are on the map and nothing has been drawn
- *   for {@link SETTLE_MS}. A state taken out of the list before it got there
- *   no longer counts against the end.
- *
- * A list that brings new states while an earlier one is still being added
- * starts over: a new `onAddStart` with only the new states, and no `onAddEnd`
- * for the earlier list.
- */
-interface AddProgressCallbacks {
-    onAddStart?: (total: number) => void;
-    onAddProgress?: (added: number, total: number) => void;
-    onAddEnd?: (total: number) => void;
-}
 
 interface MarkerStateProps {
     state: MarkerState;
@@ -386,5 +354,5 @@ declare function MarkerAnimationLayer({ entries, resolveScreenOffset, }: {
     resolveScreenOffset: ResolveScreenOffset;
 }): React.JSX.Element | null;
 
-export { Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer };
-export type { AddProgressCallbacks, CirclePositionProps, CircleProps, CircleStateProps, GroundImageBoundsProps, GroundImageProps, GroundImageStateProps, InfoBubbleProps, MapAttributionOverlayProps, MarkerPositionProps, MarkerProps, MarkerStateProps, PolygonBoundsProps, PolygonPointsProps, PolygonProps, PolygonStateProps, PolylineBoundsProps, PolylinePointsProps, PolylineProps, PolylineStateProps, RasterLayerProps, RasterLayerSourceProps, RasterLayerStateProps };
+export { AddProgressCallbacks, Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer };
+export type { CirclePositionProps, CircleProps, CircleStateProps, GroundImageBoundsProps, GroundImageProps, GroundImageStateProps, InfoBubbleProps, MapAttributionOverlayProps, MarkerPositionProps, MarkerProps, MarkerStateProps, PolygonBoundsProps, PolygonPointsProps, PolygonProps, PolygonStateProps, PolylineBoundsProps, PolylinePointsProps, PolylineProps, PolylineStateProps, RasterLayerProps, RasterLayerSourceProps, RasterLayerStateProps };

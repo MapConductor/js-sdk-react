@@ -37,6 +37,7 @@
     keyPaths = @{
       @"mapLoaded" : @"onMapLoaded",
       @"markerCompositionBatchProcessed" : @"onMarkerCompositionBatchProcessed",
+      @"overlayCompositionBatchProcessed" : @"onOverlayCompositionBatchProcessed",
       @"mapClick" : @"onMapClick",
       @"mapLongClick" : @"onMapLongClick",
       @"cameraMoveStart" : @"onCameraMoveStart",
