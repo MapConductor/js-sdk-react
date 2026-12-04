@@ -241,7 +241,12 @@ export function useAddProgress({ onAddStart, onAddProgress, onAddEnd }: AddProgr
 
     useEffect(() => {
         if (!wanted) return;
-        return subscribeOverlaysAdded(states => tracker.arrived(states));
+        const unsubscribeAdded = subscribeOverlaysAdded(states => tracker.arrived(states));
+        const unsubscribeDelivered = subscribeOverlaysDelivered(states => tracker.arrived(states));
+        return () => {
+            unsubscribeAdded();
+            unsubscribeDelivered();
+        };
     }, [wanted, tracker]);
 
     useEffect(() => {
@@ -262,4 +267,27 @@ export function useAddProgress({ onAddStart, onAddProgress, onAddEnd }: AddProgr
         },
         [wanted, tracker],
     );
+}
+
+const deliveredListeners = new Set<(states: readonly object[]) => void>();
+
+/**
+ * States that native has received, for progress only: the React Native bridge
+ * sends a large list in batches, and native puts the whole list on the map at
+ * once at the end (the bridge's tile activity stays busy until then, so
+ * `onAddEnd` waits for it). Unlike `notifyOverlaysAdded`, this does not call
+ * the states' `onAdded`.
+ *
+ * @internal
+ */
+export function notifyOverlaysDelivered(states: readonly object[]): void {
+    if (states.length === 0) return;
+    for (const listener of [...deliveredListeners]) listener(states);
+}
+
+function subscribeOverlaysDelivered(listener: (states: readonly object[]) => void): () => void {
+    deliveredListeners.add(listener);
+    return () => {
+        deliveredListeners.delete(listener);
+    };
 }

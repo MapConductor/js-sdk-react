@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { OwnedOverlays } from './OwnedOverlays';
 import {
   createPolylineState,
   fromLatLng,
@@ -9,6 +10,8 @@ import {
   type Serializable,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
+import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
+import { useOverlayTileActivity } from './OverlayTileActivity';
 
 export interface PolylineStateProps {
   state: PolylineState;
@@ -140,4 +143,53 @@ function PolylineFromBoundsProps({ bounds, ...rest }: PolylineBoundsProps): Reac
   ];
 
   return <PolylineFromPointsProps points={points} {...rest} />;
+}
+
+interface PolylinesProps extends AddProgressCallbacks {
+  /** An array or a collection that can be iterated again on remount. */
+  states: Iterable<PolylineState>;
+}
+
+/**
+ * Efficiently registers many polylines without per-polyline effects, the same way
+ * `<Markers>` does: one diff against the previous list and one collector update.
+ * The native bridge then sends them in batches with an ACK per batch (see
+ * `NativeOverlayBatch.ts`), so tens of thousands reach the map without one huge
+ * bridge message. Mirrors `Polylines(states)` on Android and iOS.
+ *
+ * Only this instance's ids are added and removed, so several `<Polylines>` and
+ * `<Polyline>` can share one map; unmounting removes this instance's polylines
+ * and no others.
+ */
+export function Polylines({ states, onAddStart, onAddProgress, onAddEnd }: PolylinesProps): null {
+  const { polylineCollector } = useMapViewScope();
+  const owned = useMemo(
+    () => new OwnedOverlays(polylineCollector, syncPolylineState),
+    [polylineCollector]
+  );
+
+  const trackAdd = useAddProgress(
+    { onAddStart, onAddProgress, onAddEnd },
+    useOverlayTileActivity('polyline')
+  );
+
+  useEffect(() => {
+    const { added, removedIds } = owned.set(states);
+    trackAdd(added, removedIds, owned.size);
+  }, [states, owned, trackAdd]);
+
+  useEffect(() => () => owned.clear(), [owned]);
+
+  return null;
+}
+
+function syncPolylineState(target: PolylineState, source: PolylineState): void {
+  if (target.points !== source.points) target.points = source.points;
+  if (target.strokeColor !== source.strokeColor) target.strokeColor = source.strokeColor;
+  if (target.strokeWidth !== source.strokeWidth) target.strokeWidth = source.strokeWidth;
+  if (target.geodesic !== source.geodesic) target.geodesic = source.geodesic;
+  if (target.clickable !== source.clickable) target.clickable = source.clickable;
+  if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
+  if (target.extra !== source.extra) target.extra = source.extra;
+  if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }

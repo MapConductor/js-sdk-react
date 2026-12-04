@@ -65,6 +65,10 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
     private var ingestPendingMarkers: [MarkerState] = []
     private var ingestMarkerIcons: [(any MarkerIconProtocol)?] = []
     private var activeCompositionGeneration: Int?
+    /// 円・線・ポリゴン・地表画像の一括追加の途中経過（種類ごと）。``markerIngestQueue`` でだけ触る。
+    private var ingestOverlayCompositions: [String: (generation: Int, states: [Any])] = [:]
+    /// 同じく、メインスレッド側から見た進行中の世代（ACK を返すかどうかの判定用）。
+    private var activeOverlayCompositions: [String: Int] = [:]
     private var pendingMarkerUpdates: [[String: Any]] = []
     private var markerScaleViewId = 0
     private var infoBubblePositions: [(id: String, point: GeoPoint)] = []
@@ -279,10 +283,12 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
     @objc public func clearOverlays() {
         activeCompositionGeneration = nil
         pendingMarkerUpdates.removeAll()
+        activeOverlayCompositions.removeAll()
         markerIngestQueue.async { [weak self] in
             self?.ingestCompositionGeneration = nil
             self?.ingestPendingMarkers.removeAll()
             self?.ingestMarkerIcons.removeAll()
+            self?.ingestOverlayCompositions.removeAll()
         }
         markersById.removeAll()
         markers = []
@@ -387,6 +393,94 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
             markersById[state.id] = state
             markers.append(state)
         }
+    }
+
+    // MARK: - 一括追加（円・線・ポリゴン・地表画像）
+
+    /// `<Circles>` / `<Polylines>` / `<Polygons>` / `<GroundImages>` の一括追加。
+    /// マーカーの begin / append / commit と同じ作り: デコードは ``markerIngestQueue`` で行い、
+    /// バッチごとに ACK を返して JS に次を送らせ、commit で 1 回だけコンテンツへ反映する。
+    @objc public func beginOverlayComposition(_ kind: String, generation: Int) {
+        activeOverlayCompositions[kind] = generation
+        markerIngestQueue.async { [weak self] in
+            self?.ingestOverlayCompositions[kind] = (generation: generation, states: [])
+        }
+    }
+
+    @objc public func appendOverlayComposition(_ kind: String, generation: Int, sequence: Int, payload: [String: Any]) {
+        markerIngestQueue.async { [weak self] in
+            guard let self, var composition = self.ingestOverlayCompositions[kind],
+                  composition.generation == generation else { return }
+            // 辞書の値を書き換える間は辞書から外し、配列のコピーを避ける。
+            self.ingestOverlayCompositions[kind] = nil
+            composition.states.append(contentsOf: self.decodeOverlayBatch(kind, payload))
+            self.ingestOverlayCompositions[kind] = composition
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activeOverlayCompositions[kind] == generation else { return }
+                self.eventHandler?(
+                    "overlayCompositionBatchProcessed",
+                    ["kind": kind, "generation": generation, "sequence": sequence]
+                )
+            }
+        }
+    }
+
+    @objc public func commitOverlayComposition(_ kind: String, generation: Int) {
+        markerIngestQueue.async { [weak self] in
+            guard let self, let composition = self.ingestOverlayCompositions[kind],
+                  composition.generation == generation else { return }
+            self.ingestOverlayCompositions[kind] = nil
+            let states = composition.states
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activeOverlayCompositions[kind] == generation else { return }
+                self.activeOverlayCompositions[kind] = nil
+                switch kind {
+                case "circle": self.circles = states.compactMap { $0 as? CircleState }
+                case "polyline": self.polylines = states.compactMap { $0 as? PolylineState }
+                case "polygon": self.polygons = states.compactMap { $0 as? PolygonState }
+                case "groundImage": self.groundImages = states.compactMap { $0 as? GroundImageState }
+                default: return
+                }
+                self.setNeedsContentUpdate()
+                // コンテンツ更新（main キューに先に積まれている）の後で、commit を地図へ渡し終えたと
+                // JS に伝える。JS の onAddEnd（NativeOverlayComposition.ts の OVERLAY_COMPOSITION_COMMITTED）。
+                DispatchQueue.main.async { [weak self] in
+                    self?.eventHandler?(
+                        "overlayCompositionBatchProcessed",
+                        ["kind": kind, "generation": generation, "sequence": -1]
+                    )
+                }
+            }
+        }
+    }
+
+    private nonisolated func decodeOverlayBatch(_ kind: String, _ payload: [String: Any]) -> [Any] {
+        switch kind {
+        case "circle":
+            return mcCircleStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("circleClick", key: "circleId", id: id, point: event.clicked)
+            })
+        case "polyline":
+            return mcPolylineStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("polylineClick", key: "polylineId", id: id, point: event.clicked)
+            })
+        case "polygon":
+            return mcPolygonStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("polygonClick", key: "polygonId", id: id, point: event.clicked)
+            })
+        case "groundImage":
+            return mcGroundImageStatesFromBatch(payload, onClick: { [weak self] id, event in
+                guard let clicked = event.clicked else { return }
+                self?.emitOverlayClick("groundImageClick", key: "groundImageId", id: id, point: clicked)
+            })
+        default:
+            return []
+        }
+    }
+
+    private nonisolated func emitOverlayClick(_ name: String, key: String, id: String, point: GeoPointProtocol) {
+        let body: [String: Any] = [key: id, "point": mcPointPayload(point)]
+        MainActor.assumeIsolated { self.eventHandler?(name, body) }
     }
 
     @objc public func compositionCircles(_ payload: [[String: Any]]) {

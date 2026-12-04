@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { OwnedOverlays } from './OwnedOverlays';
 import {
   createGroundImageState,
   GROUND_IMAGE_DEFAULT_TILE_SIZE,
@@ -93,4 +94,46 @@ function GroundImageFromBoundsProps(
   }, [state, props.onClick]);
 
   return <GroundImageWithState state={state} />;
+}
+
+interface GroundImagesProps {
+  /** An array or a collection that can be iterated again on remount. */
+  states: Iterable<GroundImageState>;
+}
+
+/**
+ * Efficiently registers many groundImages without per-groundImage effects, the same way
+ * `<Markers>` does: one diff against the previous list and one collector update.
+ * The native bridge then sends them in batches with an ACK per batch (see
+ * `NativeOverlayBatch.ts`), so tens of thousands reach the map without one huge
+ * bridge message. Mirrors `GroundImages(states)` on Android and iOS.
+ *
+ * Only this instance's ids are added and removed, so several `<GroundImages>` and
+ * `<GroundImage>` can share one map; unmounting removes this instance's groundImages
+ * and no others.
+ */
+export function GroundImages({ states }: GroundImagesProps): null {
+  const { groundImageCollector } = useMapViewScope();
+  const owned = useMemo(
+    () => new OwnedOverlays(groundImageCollector, syncGroundImageState),
+    [groundImageCollector]
+  );
+
+  useEffect(() => {
+    owned.set(states);
+  }, [states, owned]);
+
+  useEffect(() => () => owned.clear(), [owned]);
+
+  return null;
+}
+
+function syncGroundImageState(target: GroundImageState, source: GroundImageState): void {
+  if (target.bounds !== source.bounds) target.bounds = source.bounds;
+  if (target.imageUrl !== source.imageUrl) target.imageUrl = source.imageUrl;
+  if (target.opacity !== source.opacity) target.opacity = source.opacity;
+  if (target.tileSize !== source.tileSize) target.tileSize = source.tileSize;
+  if (target.clickable !== source.clickable) target.clickable = source.clickable;
+  if (target.extra !== source.extra) target.extra = source.extra;
+  if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }

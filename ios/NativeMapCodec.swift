@@ -501,3 +501,171 @@ public func mcRasterLayerState(_ value: Any?) -> RasterLayerState? {
 public func mcRasterLayerStates(_ value: Any?) -> [RasterLayerState] {
     (mcArray(value) ?? []).compactMap(mcRasterLayerState)
 }
+
+// MARK: - 一括追加（appendOverlayComposition）のバッチ
+
+// 形式は js-sdk-react の NativeOverlayBatch.ts と対。マーカーの
+// mcMarkerStatesFromBatch と同じく、1 件 1 辞書ではなく配列の束で届く。
+
+private func mcNumbers(_ value: Any?) -> [NSNumber] { (mcArray(value) as? [NSNumber]) ?? [] }
+
+private func mcBatchValue(_ array: [Any]?, _ index: Int) -> Any? {
+    guard let array, array.indices.contains(index), !(array[index] is NSNull) else { return nil }
+    return array[index]
+}
+
+private func mcBatchPoints(_ flat: [NSNumber], start: Int, count: Int) -> [GeoPoint] {
+    guard count > 0, start + count * 3 <= flat.count else { return [] }
+    return (0..<count).map { i in
+        let offset = start + i * 3
+        return GeoPoint(
+            latitude: flat[offset].doubleValue,
+            longitude: flat[offset + 1].doubleValue,
+            altitude: flat[offset + 2].doubleValue
+        )
+    }
+}
+
+/// 同じ色の UIColor を件数分作らない（数十万件の円はほぼ数色しか使わない）。
+private final class MCBatchColors {
+    private var colors: [Int64: UIColor] = [:]
+
+    func color(_ value: Any?, default def: UIColor) -> UIColor {
+        guard let n = mcNumber(value) else { return def }
+        let key = n.int64Value
+        if let color = colors[key] { return color }
+        let color = mcColor(argb: n, default: def)
+        colors[key] = color
+        return color
+    }
+}
+
+public func mcCircleStatesFromBatch(
+    _ payload: [String: Any],
+    onClick: @escaping (String, CircleEvent) -> Void
+) -> [CircleState] {
+    guard let ids = mcArray(payload["ids"]) as? [String] else { return [] }
+    let centers = mcNumbers(payload["centers"])
+    let radius = mcArray(payload["radiusMeters"])
+    let clickable = mcArray(payload["clickable"])
+    let geodesic = mcArray(payload["geodesic"])
+    let strokeColor = mcArray(payload["strokeColor"])
+    let strokeWidth = mcArray(payload["strokeWidth"])
+    let fillColor = mcArray(payload["fillColor"])
+    let zIndex = mcArray(payload["zIndex"])
+    let colors = MCBatchColors()
+
+    var result: [CircleState] = []
+    result.reserveCapacity(ids.count)
+    for (index, id) in ids.enumerated() {
+        let offset = index * 3
+        guard offset + 2 < centers.count else { break }
+        result.append(CircleState(
+            center: GeoPoint(
+                latitude: centers[offset].doubleValue,
+                longitude: centers[offset + 1].doubleValue,
+                altitude: centers[offset + 2].doubleValue
+            ),
+            radiusMeters: mcDouble(mcBatchValue(radius, index), default: 0),
+            geodesic: mcBool(mcBatchValue(geodesic, index), default: true),
+            clickable: mcBool(mcBatchValue(clickable, index), default: true),
+            strokeColor: colors.color(mcBatchValue(strokeColor, index), default: .red),
+            strokeWidth: mcDouble(mcBatchValue(strokeWidth, index), default: 1.0),
+            fillColor: colors.color(mcBatchValue(fillColor, index), default: UIColor(white: 1.0, alpha: 0.5)),
+            id: id,
+            zIndex: mcNumber(mcBatchValue(zIndex, index))?.intValue,
+            onClick: { onClick(id, $0) }
+        ))
+    }
+    return result
+}
+
+public func mcPolylineStatesFromBatch(
+    _ payload: [String: Any],
+    onClick: @escaping (String, PolylineEvent) -> Void
+) -> [PolylineState] {
+    guard let ids = mcArray(payload["ids"]) as? [String] else { return [] }
+    let pointCounts = mcNumbers(payload["pointCounts"])
+    let points = mcNumbers(payload["points"])
+    let strokeColor = mcArray(payload["strokeColor"])
+    let strokeWidth = mcArray(payload["strokeWidth"])
+    let geodesic = mcArray(payload["geodesic"])
+    let zIndex = mcArray(payload["zIndex"])
+    let colors = MCBatchColors()
+
+    var result: [PolylineState] = []
+    result.reserveCapacity(ids.count)
+    var cursor = 0
+    for (index, id) in ids.enumerated() where index < pointCounts.count {
+        let count = pointCounts[index].intValue
+        let vertices = mcBatchPoints(points, start: cursor, count: count)
+        cursor += count * 3
+        result.append(PolylineState(
+            points: vertices,
+            id: id,
+            strokeColor: colors.color(mcBatchValue(strokeColor, index), default: .black),
+            strokeWidth: mcDouble(mcBatchValue(strokeWidth, index), default: 1.0),
+            geodesic: mcBool(mcBatchValue(geodesic, index), default: false),
+            zIndex: mcInt(mcBatchValue(zIndex, index), default: 0),
+            onClick: { onClick(id, $0) }
+        ))
+    }
+    return result
+}
+
+public func mcPolygonStatesFromBatch(
+    _ payload: [String: Any],
+    onClick: @escaping (String, PolygonEvent) -> Void
+) -> [PolygonState] {
+    guard let ids = mcArray(payload["ids"]) as? [String] else { return [] }
+    let pointCounts = mcNumbers(payload["pointCounts"])
+    let points = mcNumbers(payload["points"])
+    let holeCounts = mcNumbers(payload["holeCounts"])
+    let holePointCounts = mcNumbers(payload["holePointCounts"])
+    let holePoints = mcNumbers(payload["holePoints"])
+    let strokeColor = mcArray(payload["strokeColor"])
+    let strokeWidth = mcArray(payload["strokeWidth"])
+    let fillColor = mcArray(payload["fillColor"])
+    let geodesic = mcArray(payload["geodesic"])
+    let zIndex = mcArray(payload["zIndex"])
+    let colors = MCBatchColors()
+
+    var result: [PolygonState] = []
+    result.reserveCapacity(ids.count)
+    var cursor = 0
+    var holeIndex = 0
+    var holeCursor = 0
+    for (index, id) in ids.enumerated() where index < pointCounts.count {
+        let count = pointCounts[index].intValue
+        let vertices = mcBatchPoints(points, start: cursor, count: count)
+        cursor += count * 3
+        let holeCount = holeCounts.indices.contains(index) ? holeCounts[index].intValue : 0
+        var holes: [[GeoPoint]] = []
+        for _ in 0..<holeCount {
+            let n = holePointCounts.indices.contains(holeIndex) ? holePointCounts[holeIndex].intValue : 0
+            holeIndex += 1
+            holes.append(mcBatchPoints(holePoints, start: holeCursor, count: n))
+            holeCursor += n * 3
+        }
+        result.append(PolygonState(
+            points: vertices,
+            holes: holes,
+            id: id,
+            strokeColor: colors.color(mcBatchValue(strokeColor, index), default: .black),
+            strokeWidth: mcDouble(mcBatchValue(strokeWidth, index), default: 1.0),
+            fillColor: colors.color(mcBatchValue(fillColor, index), default: .clear),
+            geodesic: mcBool(mcBatchValue(geodesic, index), default: false),
+            zIndex: mcInt(mcBatchValue(zIndex, index), default: 0),
+            onClick: { onClick(id, $0) }
+        ))
+    }
+    return result
+}
+
+/// 地表画像は件数が少なく 1 枚ずつ画像を読むので、単体のデコーダをそのまま使う。
+public func mcGroundImageStatesFromBatch(
+    _ payload: [String: Any],
+    onClick: @escaping (String, GroundImageEvent) -> Void
+) -> [GroundImageState] {
+    mcGroundImageStates(payload["items"], onClick: onClick)
+}

@@ -25,6 +25,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)appendMarkerComposition:(NSInteger)generation sequence:(NSInteger)sequence payload:(NSDictionary *)payload;
 - (void)commitMarkerComposition:(NSInteger)generation;
 - (void)updateMarker:(NSDictionary *)payload;
+/// 円・線・ポリゴン・地表画像の一括追加。マーカーと同じ begin / append / commit。
+/// kind は @"circle" / @"polyline" / @"polygon" / @"groundImage"。
+- (void)beginOverlayComposition:(NSString *)kind generation:(NSInteger)generation;
+- (void)appendOverlayComposition:(NSString *)kind generation:(NSInteger)generation sequence:(NSInteger)sequence payload:(NSDictionary *)payload;
+- (void)commitOverlayComposition:(NSString *)kind generation:(NSInteger)generation;
 - (void)compositionCircles:(NSArray *)payload;
 - (void)updateCircle:(NSDictionary *)payload;
 - (void)compositionGroundImages:(NSArray *)payload;
@@ -52,6 +57,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nonatomic, copy, nullable) RCTDirectEventBlock onMapLoaded;
 @property(nonatomic, copy, nullable) RCTDirectEventBlock onMarkerCompositionBatchProcessed;
+@property(nonatomic, copy, nullable) RCTDirectEventBlock onOverlayCompositionBatchProcessed;
 @property(nonatomic, copy, nullable) RCTDirectEventBlock onMapClick;
 @property(nonatomic, copy, nullable) RCTDirectEventBlock onMapLongClick;
 @property(nonatomic, copy, nullable) RCTDirectEventBlock onCameraMoveStart;
@@ -114,7 +120,7 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT void MCReactNativeRegisterLegacyViewManagerInterop(NSString *componentName);
 
 /**
- * ViewManager の本体（イベント 20 / prop 4 / コマンド 22 の宣言）。
+ * ViewManager の本体（イベント 21 / prop 5 / コマンド 25 の宣言）。
  * **各プロバイダの `@implementation` の中で 1 回展開すること。**
  *
  * なぜ基底クラスに置けないのか: RN は ViewManager の `Commands` を
@@ -140,6 +146,7 @@ FOUNDATION_EXPORT void MCReactNativeRegisterLegacyViewManagerInterop(NSString *c
 /* イベント */ \
   RCT_EXPORT_VIEW_PROPERTY(onMapLoaded, RCTDirectEventBlock) \
   RCT_EXPORT_VIEW_PROPERTY(onMarkerCompositionBatchProcessed, RCTDirectEventBlock) \
+  RCT_EXPORT_VIEW_PROPERTY(onOverlayCompositionBatchProcessed, RCTDirectEventBlock) \
   RCT_EXPORT_VIEW_PROPERTY(onMapClick, RCTDirectEventBlock) \
   RCT_EXPORT_VIEW_PROPERTY(onMapLongClick, RCTDirectEventBlock) \
   RCT_EXPORT_VIEW_PROPERTY(onCameraMoveStart, RCTDirectEventBlock) \
@@ -173,6 +180,9 @@ FOUNDATION_EXPORT void MCReactNativeRegisterLegacyViewManagerInterop(NSString *c
   RCT_EXPORT_METHOD(beginMarkerComposition:(nonnull NSNumber *)tag generation:(NSInteger)g icons:(nonnull NSArray *)i) { [self withMapView:tag block:^(MCMapViewBridge v) { [v beginMarkerComposition:g icons:i]; }]; } \
   RCT_EXPORT_METHOD(appendMarkerComposition:(nonnull NSNumber *)tag generation:(NSInteger)g sequence:(NSInteger)s payload:(nonnull NSDictionary *)p) { [self withMapView:tag block:^(MCMapViewBridge v) { [v appendMarkerComposition:g sequence:s payload:p]; }]; } \
   RCT_EXPORT_METHOD(commitMarkerComposition:(nonnull NSNumber *)tag generation:(NSInteger)g) { [self withMapView:tag block:^(MCMapViewBridge v) { [v commitMarkerComposition:g]; }]; } \
+  RCT_EXPORT_METHOD(beginOverlayComposition:(nonnull NSNumber *)tag kind:(nonnull NSString *)k generation:(NSInteger)g) { [self withMapView:tag block:^(MCMapViewBridge v) { [v beginOverlayComposition:k generation:g]; }]; } \
+  RCT_EXPORT_METHOD(appendOverlayComposition:(nonnull NSNumber *)tag kind:(nonnull NSString *)k generation:(NSInteger)g sequence:(NSInteger)s payload:(nonnull NSDictionary *)p) { [self withMapView:tag block:^(MCMapViewBridge v) { [v appendOverlayComposition:k generation:g sequence:s payload:p]; }]; } \
+  RCT_EXPORT_METHOD(commitOverlayComposition:(nonnull NSNumber *)tag kind:(nonnull NSString *)k generation:(NSInteger)g) { [self withMapView:tag block:^(MCMapViewBridge v) { [v commitOverlayComposition:k generation:g]; }]; } \
   RCT_EXPORT_METHOD(updateMarker:(nonnull NSNumber *)tag payload:(nonnull NSDictionary *)p) { [self withMapView:tag block:^(MCMapViewBridge v) { [v updateMarker:p]; }]; } \
   RCT_EXPORT_METHOD(compositionCircles:(nonnull NSNumber *)tag payload:(nonnull NSArray *)p) { [self withMapView:tag block:^(MCMapViewBridge v) { [v compositionCircles:p]; }]; } \
   RCT_EXPORT_METHOD(compositionGroundImages:(nonnull NSNumber *)tag payload:(nonnull NSArray *)p) { [self withMapView:tag block:^(MCMapViewBridge v) { [v compositionGroundImages:p]; }]; } \

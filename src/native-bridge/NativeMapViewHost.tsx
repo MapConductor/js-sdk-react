@@ -263,6 +263,13 @@ export function NativeMapViewHost<
                   event.nativeEvent.sequence
                 )
               }
+              onOverlayCompositionBatchProcessed={(event) =>
+                controller.onNativeOverlayCompositionBatchProcessed(
+                  event.nativeEvent.kind,
+                  event.nativeEvent.generation,
+                  event.nativeEvent.sequence
+                )
+              }
               onMapClick={(event) => controller.onNativeMapClick(GeoPoint.from(event.nativeEvent.point))}
               onMapLongClick={(event) =>
                 controller.onNativeMapLongClick(GeoPoint.from(event.nativeEvent.point))

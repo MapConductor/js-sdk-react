@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { OwnedOverlays } from './OwnedOverlays';
 import {
   createCircleState,
   type CircleState,
@@ -7,6 +8,8 @@ import {
   type Serializable,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
+import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
+import { useOverlayTileActivity } from './OverlayTileActivity';
 
 export interface CircleStateProps {
   state: CircleState;
@@ -110,4 +113,55 @@ function CircleFromPositionProps(props: CirclePositionProps): React.ReactElement
   }, [state, props.onClick]);
 
   return <CircleWithState state={state} />;
+}
+
+interface CirclesProps extends AddProgressCallbacks {
+  /** An array or a collection that can be iterated again on remount. */
+  states: Iterable<CircleState>;
+}
+
+/**
+ * Efficiently registers many circles without per-circle effects, the same way
+ * `<Markers>` does: one diff against the previous list and one collector update.
+ * The native bridge then sends them in batches with an ACK per batch
+ * (see `NativeOverlayBatch.ts`), so tens of thousands reach the map without one
+ * huge bridge message. Mirrors `Circles(states)` on Android and iOS.
+ *
+ * Only this instance's ids are added and removed, so several `<Circles>` and
+ * `<Circle>` can share one map; unmounting removes this instance's circles
+ * and no others.
+ */
+export function Circles({ states, onAddStart, onAddProgress, onAddEnd }: CirclesProps): null {
+  const { circleCollector } = useMapViewScope();
+  const owned = useMemo(
+    () => new OwnedOverlays(circleCollector, syncCircleState),
+    [circleCollector]
+  );
+
+  const trackAdd = useAddProgress(
+    { onAddStart, onAddProgress, onAddEnd },
+    useOverlayTileActivity('circle')
+  );
+
+  useEffect(() => {
+    const { added, removedIds } = owned.set(states);
+    trackAdd(added, removedIds, owned.size);
+  }, [states, owned, trackAdd]);
+
+  useEffect(() => () => owned.clear(), [owned]);
+
+  return null;
+}
+
+function syncCircleState(target: CircleState, source: CircleState): void {
+  if (target.center !== source.center) target.center = source.center;
+  if (target.radiusMeters !== source.radiusMeters) target.radiusMeters = source.radiusMeters;
+  if (target.strokeColor !== source.strokeColor) target.strokeColor = source.strokeColor;
+  if (target.strokeWidth !== source.strokeWidth) target.strokeWidth = source.strokeWidth;
+  if (target.fillColor !== source.fillColor) target.fillColor = source.fillColor;
+  if (target.geodesic !== source.geodesic) target.geodesic = source.geodesic;
+  if (target.clickable !== source.clickable) target.clickable = source.clickable;
+  if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
+  if (target.extra !== source.extra) target.extra = source.extra;
+  if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }
