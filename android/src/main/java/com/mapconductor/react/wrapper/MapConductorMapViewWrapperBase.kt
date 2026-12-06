@@ -9,8 +9,10 @@ import androidx.compose.ui.platform.ComposeView
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
+import com.mapconductor.core.ComponentState
 import com.mapconductor.core.ResourceProvider
 import com.mapconductor.core.controller.BaseMapViewController
+import com.mapconductor.core.controller.OverlayKind
 import com.mapconductor.core.features.GeoPoint
 import com.mapconductor.core.circle.CircleState
 import com.mapconductor.core.groundimage.GroundImageState
@@ -38,6 +40,7 @@ import com.mapconductor.react.marker.applyNativeMarkerUpdate
 import com.mapconductor.react.marker.decodeNativeMarkerBatch
 import com.mapconductor.react.marker.decodeNativeMarkerIcon
 import com.mapconductor.react.marker.decodeNativeMarkerState
+import com.mapconductor.react.overlay.OverlayAddProgress
 import com.mapconductor.react.overlay.decodeCircleBatch
 import com.mapconductor.react.overlay.decodeGroundImageBatch
 import com.mapconductor.react.overlay.decodePolygonBatch
@@ -137,6 +140,10 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
     // 円・線・ポリゴン・地表画像の一括追加の途中経過。種類ごとに 1 本。
     // markerCoroutine（取り込みスレッド）からだけ触る。
     private val overlayCompositions = HashMap<String, OverlayComposition>()
+    // 前回の commit の id（種類ごと）。描き終わりを数える新規分の判定用。取り込みスレッドでだけ触る。
+    private val overlayCommittedIds = HashMap<String, Set<String>>()
+    // 円・線・ポリゴンの commit を描き終えたかの判定（Compose の onAddEnd と同じ）。メインスレッドでだけ触る。
+    private val overlayAddProgress = HashMap<String, OverlayAddProgress>()
     private var rasterLayerStates: Map<String, RasterLayerState> = emptyMap()
     private var groundImageStates: Map<String, GroundImageState> = emptyMap()
     private var markerTilingOptions = MarkerTilingOptions.Default
@@ -216,6 +223,8 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
         // 破棄する前に参照を null にする。ここより後にコントローラを読むマーカーコルーチンは
         // null を見て何もしない（MarkerManager が破棄済みの参照を掴まない）。
         mapController = null
+        overlayAddProgress.values.forEach { it.dispose() }
+        overlayAddProgress.clear()
         host.destroy()
         mapView = null
         markerCoroutine.cancel()
@@ -439,6 +448,7 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
         markerCoroutine.launch {
             markerStates = emptyMap()
             overlayCompositions.clear()
+            overlayCommittedIds.clear()
             runMarkerControllerCall { mapController?.compositionMarkers(emptyList()) }
             withContext(Dispatchers.Main) {
                 mapController?.compositionPolygons(emptyList())
@@ -644,8 +654,24 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
             overlayCompositions.remove(kind)
             val states = composition.states
             markerTrace("overlay commit kind=$kind generation=$generation count=${states.size}")
+            // 描き終わりを数える対象（前回に無かった id）。数十万件を数えるので取り込みスレッドで。
+            val progressKind = overlayProgressKind(kind)
+            val shapes = if (progressKind != null) states.map { it as ComponentState } else emptyList()
+            val ids = shapes.mapTo(HashSet(shapes.size * 4 / 3 + 1)) { it.id }
+            val previousIds = overlayCommittedIds[kind].orEmpty()
+            val newStates = shapes.filter { it.id !in previousIds }
+            if (progressKind != null) overlayCommittedIds[kind] = ids
             withContext(Dispatchers.Main) {
                 val startedAt = SystemClock.elapsedRealtime()
+                // コントローラに渡す前に。最初の到着より先にリストを知らせる。
+                if (progressKind != null) {
+                    overlayAddProgress
+                        .getOrPut(kind) {
+                            OverlayAddProgress(progressKind, mainCoroutine) { drawn ->
+                                events.emitOverlayCompositionBatchProcessed(kind, drawn, OVERLAY_COMPOSITION_COMMITTED)
+                            }
+                        }.begin(mapController, generation, shapes, ids, newStates)
+                }
                 @Suppress("UNCHECKED_CAST")
                 when (kind) {
                     "circle" -> mapController?.compositionCircles(states as List<CircleState>)
@@ -653,15 +679,38 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
                     "polygon" -> mapController?.compositionPolygons(states as List<PolygonState>)
                     "groundImage" -> applyGroundImages(states as List<GroundImageState>)
                 }
+                val controller = mapController
+                if (progressKind != null && controller != null) {
+                    overlayAddProgress[kind]?.landed(newStates) { state ->
+                        when (state) {
+                            is CircleState -> controller.hasCircle(state)
+                            is PolylineState -> controller.hasPolyline(state)
+                            is PolygonState -> controller.hasPolygon(state)
+                            else -> false
+                        }
+                    }
+                }
                 markerTrace(
                     "overlay commit applied kind=$kind count=${states.size} " +
                         "elapsedMs=${SystemClock.elapsedRealtime() - startedAt}",
                 )
-                // JS の onAddEnd（NativeOverlayComposition.ts の OVERLAY_COMPOSITION_COMMITTED）。
-                events.emitOverlayCompositionBatchProcessed(kind, generation, OVERLAY_COMPOSITION_COMMITTED)
+                // 地表画像には描き終わりの通知が無いので、渡し終えた時点で JS の onAddEnd
+                // （NativeOverlayComposition.ts の OVERLAY_COMPOSITION_COMMITTED）を返す。
+                // 円・線・ポリゴンは OverlayAddProgress が描き終えてから返す。
+                if (progressKind == null) {
+                    events.emitOverlayCompositionBatchProcessed(kind, generation, OVERLAY_COMPOSITION_COMMITTED)
+                }
             }
         }
     }
+
+    private fun overlayProgressKind(kind: String): OverlayKind? =
+        when (kind) {
+            "circle" -> OverlayKind.Circle
+            "polyline" -> OverlayKind.Polyline
+            "polygon" -> OverlayKind.Polygon
+            else -> null
+        }
 
     private class OverlayComposition(
         val generation: Int,
