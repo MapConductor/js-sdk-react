@@ -5,6 +5,7 @@ export type { AddProgressCallbacks } from './AddProgress';
 export * from './Marker';
 export * from './Circle';
 export * from './Polygon';
+export * from './Rectangle';
 export * from './Polyline';
 export * from './GroundImage';
 export * from './RasterLayer';

@@ -4,7 +4,7 @@ import { M as MapViewScope } from './MapViewScope-dLRR3Goj.js';
 export { a as MapViewScopeProvider } from './MapViewScope-dLRR3Goj.js';
 import * as React from 'react';
 import React__default, { CSSProperties, ReactNode } from 'react';
-import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
+import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, RectangleState, OnRectangleEventHandler, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
 export { I as InfoBubbleEntry, M as MarkerAnimationStore } from './MarkerAnimationStore-Dm7KU-2L.js';
 
 interface MarkerStateProps {
@@ -130,6 +130,43 @@ type PolygonProps = PolygonStateProps | PolygonPointsProps | PolygonBoundsProps;
 declare function Polygon(props: PolygonStateProps): null;
 declare function Polygon<TExtra extends Serializable = Serializable>(props: PolygonPointsProps<TExtra>): React__default.ReactElement | null;
 declare function Polygon<TExtra extends Serializable = Serializable>(props: PolygonBoundsProps<TExtra>): React__default.ReactElement | null;
+
+interface RectangleStateProps {
+    state: RectangleState;
+    bounds?: never;
+}
+interface RectangleBoundsProps<TExtra extends Serializable = Serializable> {
+    state?: never;
+    bounds: GeoRectBounds;
+    id?: string | null;
+    strokeColor?: string;
+    strokeWidth?: number;
+    fillColor?: string;
+    clickable?: boolean;
+    zIndex?: number;
+    extra?: TExtra | null;
+    onClick?: OnRectangleEventHandler<TExtra> | null;
+}
+type RectangleProps = RectangleStateProps | RectangleBoundsProps;
+interface RectanglesProps extends AddProgressCallbacks {
+    states: readonly RectangleState[];
+}
+/**
+ * Puts a rectangle on the map. With `state`, assigning its properties
+ * (`bounds` among them) changes it in place; with `bounds` and the other
+ * props, a state is made once and each changed prop is assigned to it.
+ * Mirrors `RectangleComponent.kt#Rectangle(state)` and
+ * `RectangleComponent.kt#Rectangle(bounds, ...)`. It is drawn as a polygon.
+ */
+declare function Rectangle(props: RectangleStateProps): React__default.ReactElement;
+declare function Rectangle<TExtra extends Serializable = Serializable>(props: RectangleBoundsProps<TExtra>): React__default.ReactElement;
+/**
+ * Efficiently add many rectangles without one component per rectangle, as
+ * `<Polygons>` does for polygons; `onAddStart`, `onAddProgress` and
+ * `onAddEnd` mean what they mean there. Mirrors
+ * `RectangleComponent.kt#Rectangles(states)`.
+ */
+declare function Rectangles({ states, onAddStart, onAddProgress, onAddEnd }: RectanglesProps): null;
 
 interface PolylineStateProps {
     state: PolylineState;
@@ -354,5 +391,5 @@ declare function MarkerAnimationLayer({ entries, resolveScreenOffset, }: {
     resolveScreenOffset: ResolveScreenOffset;
 }): React.JSX.Element | null;
 
-export { AddProgressCallbacks, Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer };
-export type { CirclePositionProps, CircleProps, CircleStateProps, GroundImageBoundsProps, GroundImageProps, GroundImageStateProps, InfoBubbleProps, MapAttributionOverlayProps, MarkerPositionProps, MarkerProps, MarkerStateProps, PolygonBoundsProps, PolygonPointsProps, PolygonProps, PolygonStateProps, PolylineBoundsProps, PolylinePointsProps, PolylineProps, PolylineStateProps, RasterLayerProps, RasterLayerSourceProps, RasterLayerStateProps };
+export { AddProgressCallbacks, Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer, Rectangle, Rectangles };
+export type { CirclePositionProps, CircleProps, CircleStateProps, GroundImageBoundsProps, GroundImageProps, GroundImageStateProps, InfoBubbleProps, MapAttributionOverlayProps, MarkerPositionProps, MarkerProps, MarkerStateProps, PolygonBoundsProps, PolygonPointsProps, PolygonProps, PolygonStateProps, PolylineBoundsProps, PolylinePointsProps, PolylineProps, PolylineStateProps, RasterLayerProps, RasterLayerSourceProps, RasterLayerStateProps, RectangleBoundsProps, RectangleProps, RectangleStateProps, RectanglesProps };

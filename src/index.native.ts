@@ -8,6 +8,7 @@ export * from './Circle.native';
 export * from './GroundImage.native';
 export * from './Marker.native';
 export * from './Polygon.native';
+export * from './Rectangle.native';
 export * from './Polyline.native';
 export * from './RasterLayer.native';
 export * from './marker/MarkerAnimationStore';
