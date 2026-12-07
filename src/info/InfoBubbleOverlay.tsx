@@ -71,6 +71,11 @@ export function InfoBubbleOverlay({
         ((0.5 - iconOffset.y) * iconSize.height) +
         ((infoAnchorOffset.y - 0.5) * iconSize.height);
 
+    // 大きさを測るまでは出さない。測る前は幅・高さが 0 として位置を計算するので、
+    // 吹き出しの左上がマーカーに付いた位置に一度描かれ、測れた後で本来の位置へ
+    // 動いて見える。visibility なら場所は取るので、測ること自体はできる。
+    const measured = infoWndSize.width > 0 || infoWndSize.height > 0;
+
     // フックの後で判定する（フックの順序を崩さないため）。
     if (!canProject) return null;
 
@@ -82,6 +87,7 @@ export function InfoBubbleOverlay({
                 left: x,
                 top: y,
                 ...style,
+                visibility: measured ? style?.visibility : 'hidden',
             }}
         >
             {children}
