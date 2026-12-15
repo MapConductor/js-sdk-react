@@ -12,6 +12,7 @@ export { useMapViewScope } from './MapViewScope';
 export { useCollectAndRenderOverlays } from './CollectAndRenderOverlays';
 export { useCameraRestriction } from './hooks/useCameraRestriction';
 export { useMapUISettings } from './hooks/useMapUISettings';
+export { useObservedMapViewState } from './hooks/useObservedMapViewState';
 export { usePolylineTilingOptions } from './hooks/usePolylineTilingOptions';
 export { useCircleTilingOptions } from './hooks/useCircleTilingOptions';
 export { useMarkerRenderingSupport } from './hooks/useMarkerRenderingSupport';
