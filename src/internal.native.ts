@@ -6,6 +6,7 @@ export { useMapViewScope } from './MapViewScope.native';
 export { useCollectAndRenderOverlays } from './CollectAndRenderOverlays';
 export { useCameraRestriction } from './hooks/useCameraRestriction';
 export { useMapUISettings } from './hooks/useMapUISettings';
+export { useObservedMapViewState } from './hooks/useObservedMapViewState';
 export { useNativeCapabilityDeclarations } from './hooks/useNativeCapabilityDeclarations';
 export { useMarkerRenderingSupport } from './hooks/useMarkerRenderingSupport';
 export { useMapViewStyle } from './hooks/useMapViewStyle';
