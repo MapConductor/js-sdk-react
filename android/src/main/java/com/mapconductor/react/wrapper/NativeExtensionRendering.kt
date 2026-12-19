@@ -3,8 +3,9 @@ package com.mapconductor.react.wrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import com.facebook.react.bridge.ReadableMap
-import com.mapconductor.compose.CollectAndRenderOverlays
 import com.mapconductor.compose.MapViewScope
 import com.mapconductor.compose.circle.LocalCircleCollector
 import com.mapconductor.compose.groundimage.LocalGroundImageCollector
@@ -12,11 +13,13 @@ import com.mapconductor.compose.info.LocalInfoBubbleCollector
 import com.mapconductor.compose.polygon.LocalPolygonCollector
 import com.mapconductor.compose.polyline.LocalPolylineCollector
 import com.mapconductor.compose.raster.LocalRasterLayerCollector
+import com.mapconductor.core.InternalMapConductorApi
 import com.mapconductor.core.controller.BaseMapViewController
 import com.mapconductor.core.map.LocalMapOverlayRegistry
 import com.mapconductor.core.map.LocalMapServiceRegistry
 import com.mapconductor.core.map.LocalMapViewController
 import com.mapconductor.core.map.MapOverlayRegistry
+import com.mapconductor.core.map.MapViewBinder
 import com.mapconductor.core.map.MutableMapServiceRegistry
 import com.mapconductor.core.marker.MarkerState
 import com.mapconductor.core.marker.MarkerTilingOptions
@@ -32,12 +35,10 @@ const val MARKER_TRACE_TAG = "MCMarkerTrace"
  *
  * RN では**マーカーだけ** Compose を通さない（大量マーカーで固まるため
  * [MapConductorMapViewWrapperBase] がコントローラを直接叩く）が、拡張はここで描く。
- * android-for-* の `XxxMapView` がやっているコレクタ配線と CompositionLocal の配布を、
- * Compose の MapView ごと省いた形で再現している。
- *
- * コントローラの型は [BaseMapViewController] で足りる（6 つの Capable interface を
- * 全部実装している）ので、以前プロバイダごとに写経されていたキャストは要らなくなった。
+ * コレクタとコントローラの配線は android-sdk-core の `MapViewBinder`（Compose の
+ * MapViewBase・Longdo・MapTiler と同じもの）。ここは CompositionLocal の配布だけを持つ。
  */
+@OptIn(InternalMapConductorApi::class)
 @Composable
 internal fun RenderNativeExtensions(
     scope: MapViewScope,
@@ -46,35 +47,15 @@ internal fun RenderNativeExtensions(
     serviceRegistry: MutableMapServiceRegistry,
     host: com.mapconductor.react.extensions.NativeMapExtensionHostState,
 ) {
-    DisposableEffect(controller) {
-        scope.groundImageCollector.setUpdateHandler { state ->
-            if (controller.hasGroundImage(state)) controller.updateGroundImage(state)
-        }
-        scope.rasterLayerCollector.setUpdateHandler { state ->
-            if (controller.hasRasterLayer(state)) controller.updateRasterLayer(state)
-        }
-        scope.polygonCollector.setUpdateHandler { state ->
-            if (controller.hasPolygon(state)) controller.updatePolygon(state)
-        }
-        scope.polylineCollector.setUpdateHandler { state ->
-            if (controller.hasPolyline(state)) controller.updatePolyline(state)
-        }
-        scope.circleCollector.setUpdateHandler { state ->
-            if (controller.hasCircle(state)) controller.updateCircle(state)
-        }
-        onDispose {
-            scope.groundImageCollector.setUpdateHandler(null)
-            scope.rasterLayerCollector.setUpdateHandler(null)
-            scope.polygonCollector.setUpdateHandler(null)
-            scope.polylineCollector.setUpdateHandler(null)
-            scope.circleCollector.setUpdateHandler(null)
-        }
+    // The same wiring every provider view uses (core's MapViewBinder). Markers
+    // stay out: the wrapper hands them to the controller itself.
+    val bindingScope = rememberCoroutineScope()
+    val binder = remember(scope, registry) { MapViewBinder(scope, registry, markers = false) }
+    DisposableEffect(binder, controller) {
+        binder.bindOverlays(controller, bindingScope)
+        onDispose { binder.unbindOverlays() }
     }
 
-    CollectAndRenderOverlays(
-        registry = registry,
-        controller = controller,
-    )
     CompositionLocalProvider(
         LocalMapOverlayRegistry provides registry,
         LocalMapServiceRegistry provides serviceRegistry,
