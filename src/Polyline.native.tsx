@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { OwnedOverlays } from './OwnedOverlays';
 import {
   createPolylineState,
   fromLatLng,
@@ -8,6 +7,8 @@ import {
   type OnPolylineEventHandler,
   type PolylineState,
   type Serializable,
+  OwnedOverlays,
+  syncPolylineState,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
 import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
@@ -181,15 +182,4 @@ export function Polylines({ states, onAddStart, onAddProgress, onAddEnd }: Polyl
   useEffect(() => () => owned.clear(), [owned]);
 
   return null;
-}
-
-function syncPolylineState(target: PolylineState, source: PolylineState): void {
-  if (target.points !== source.points) target.points = source.points;
-  if (target.strokeColor !== source.strokeColor) target.strokeColor = source.strokeColor;
-  if (target.strokeWidth !== source.strokeWidth) target.strokeWidth = source.strokeWidth;
-  if (target.geodesic !== source.geodesic) target.geodesic = source.geodesic;
-  if (target.clickable !== source.clickable) target.clickable = source.clickable;
-  if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
-  if (target.extra !== source.extra) target.extra = source.extra;
-  if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }

@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
-  resolveAttributionRules,
-  resolveRasterAttributions,
   type AttributionRule,
   type MapCameraPosition,
   type RasterLayerState,
+  resolveMapAttributions,
 } from '@mapconductor/js-sdk-core';
 import type { MapViewScope } from './MapViewScope.native';
 
@@ -53,14 +52,7 @@ export function MapAttributionOverlay({
     // The raster states are mutable objects; this revision invalidates the
     // calculation when one emits without replacing its object reference.
     void stateRevision;
-    const resolved = [
-      ...resolveAttributionRules(designAttributionRules, camera),
-      ...resolveRasterAttributions(
-        states.filter((state) => state.visible).map((state) => state.source),
-        camera
-      ),
-    ];
-    return Array.from(new Set(resolved));
+    return resolveMapAttributions(designAttributionRules, states, camera);
   }, [camera, designAttributionRules, stateRevision, states]);
 
   if (attributions.length === 0) return null;

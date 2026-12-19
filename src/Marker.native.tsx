@@ -8,6 +8,7 @@ import {
   type MarkerState,
   type OnMarkerEventHandler,
   type Serializable,
+  syncMarkerState,
 } from '@mapconductor/js-sdk-core';
 
 export interface MarkerStateProps {
@@ -87,24 +88,6 @@ export function Markers({ states }: MarkersProps): null {
   }, [markerCollector]);
 
   return null;
-}
-
-function syncMarkerState(target: MarkerState, source: MarkerState): void {
-  if (!target.position.equals(source.position)) target.position = source.position;
-  if (target.extra !== source.extra) target.extra = source.extra;
-  if (target.icon !== source.icon) target.icon = source.icon;
-  if (target.animation !== source.animation) target.animation = source.animation;
-  if (target.clickable !== source.clickable) target.clickable = source.clickable;
-  if (target.draggable !== source.draggable) target.draggable = source.draggable;
-  if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
-  if (target.onClick !== source.onClick) target.onClick = source.onClick;
-  if (target.onDragStart !== source.onDragStart) target.onDragStart = source.onDragStart;
-  if (target.onDrag !== source.onDrag) target.onDrag = source.onDrag;
-  if (target.onDragEnd !== source.onDragEnd) target.onDragEnd = source.onDragEnd;
-  if (target.onAnimateStart !== source.onAnimateStart) {
-    target.onAnimateStart = source.onAnimateStart;
-  }
-  if (target.onAnimateEnd !== source.onAnimateEnd) target.onAnimateEnd = source.onAnimateEnd;
 }
 
 export interface MarkerPositionProps<TExtra extends Serializable = Serializable> {
