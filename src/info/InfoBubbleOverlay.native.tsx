@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
-import type { Offset } from '@mapconductor/js-sdk-core';
+import { infoBubbleOffset, type Offset } from '@mapconductor/js-sdk-core';
 
 interface InfoBubbleOverlayProps {
   positionOffset: Offset;
@@ -30,17 +30,14 @@ export function InfoBubbleOverlay({
     );
   };
 
-  const x =
-    positionOffset.x +
-    -tailOffset.x * infoWndSize.width +
-    (0.5 - iconOffset.x) * iconSize.width +
-    (infoAnchorOffset.x - 0.5) * iconSize.width;
-
-  const y =
-    positionOffset.y +
-    -tailOffset.y * infoWndSize.height +
-    (0.5 - iconOffset.y) * iconSize.height +
-    (infoAnchorOffset.y - 0.5) * iconSize.height;
+  const { x, y } = infoBubbleOffset({
+    position: positionOffset,
+    iconSize,
+    iconAnchor: iconOffset,
+    infoAnchor: infoAnchorOffset,
+    tailOffset,
+    bubbleSize: infoWndSize,
+  });
 
   // 大きさを測るまでは出さない。測る前は幅・高さ 0 で位置を計算するので、
   // 一度ずれた位置に描かれてから本来の位置へ動いて見える。opacity 0 でも

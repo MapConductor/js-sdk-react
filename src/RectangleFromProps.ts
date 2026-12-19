@@ -21,8 +21,6 @@ interface RectangleOptions<TExtra extends Serializable = Serializable> {
 }
 
 /** The polygon a rectangle is drawn with. */
-export const rectanglePolygon = (state: RectangleState) => state.polygon;
-
 /**
  * The state behind `<Rectangle bounds={...} />`: made once, then each prop
  * that changes is assigned to it, so the rectangle changes in place, as

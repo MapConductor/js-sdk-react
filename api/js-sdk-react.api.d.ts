@@ -1,11 +1,11 @@
-import { A as AddProgressCallbacks } from './MapServiceRegistryContext-D7CzOR6m.js';
-export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-D7CzOR6m.js';
-import { M as MapViewScope } from './MapViewScope-dLRR3Goj.js';
-export { a as MapViewScopeProvider } from './MapViewScope-dLRR3Goj.js';
+export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-CJDejYDF.js';
+import { M as MapViewScope } from './MapViewScope-CqaIEXA5.js';
+export { a as MapViewScopeProvider } from './MapViewScope-CqaIEXA5.js';
+import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, AddProgressCallbacks, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, RectangleState, OnRectangleEventHandler, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, InfoBubbleStyleValues, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
+export { AddProgressCallbacks, MarkerAnimationStore } from '@mapconductor/js-sdk-core';
 import * as React from 'react';
 import React__default, { CSSProperties, ReactNode } from 'react';
-import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, RectangleState, OnRectangleEventHandler, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
-export { I as InfoBubbleEntry, M as MarkerAnimationStore } from './MarkerAnimationStore-Dm7KU-2L.js';
+export { I as InfoBubbleEntry } from './InfoBubbleEntry-DRHlkUMG.js';
 
 interface MarkerStateProps {
     state: MarkerState;
@@ -351,15 +351,6 @@ interface InfoBubbleOverlayProps {
  * Mirrors `InfoBubbleOverlay` from `InfoWindowOverlay.kt`.
  */
 
-interface InfoBubbleStyleValues {
-    bubbleColor?: string;
-    borderColor?: string;
-    borderWidth?: number;
-    contentPadding?: number;
-    cornerRadius?: number;
-    tailSize?: number;
-}
-
 interface DrawInfoBubbleProps extends InfoBubbleStyleValues {
     /** Added to the bubble's class list, next to `mc-info-bubble`. */
     className?: string;
@@ -391,5 +382,5 @@ declare function MarkerAnimationLayer({ entries, resolveScreenOffset, }: {
     resolveScreenOffset: ResolveScreenOffset;
 }): React.JSX.Element | null;
 
-export { AddProgressCallbacks, Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer, Rectangle, Rectangles };
+export { Circle, Circles, DrawInfoBubble, GroundImage, InfoBubble, InfoBubbleCustom, InfoBubbleOverlay, MapAttributionOverlay, MapViewScope, Marker, MarkerAnimationLayer, Markers, Polygon, Polygons, Polyline, Polylines, RasterLayer, Rectangle, Rectangles };
 export type { CirclePositionProps, CircleProps, CircleStateProps, GroundImageBoundsProps, GroundImageProps, GroundImageStateProps, InfoBubbleProps, MapAttributionOverlayProps, MarkerPositionProps, MarkerProps, MarkerStateProps, PolygonBoundsProps, PolygonPointsProps, PolygonProps, PolygonStateProps, PolylineBoundsProps, PolylinePointsProps, PolylineProps, PolylineStateProps, RasterLayerProps, RasterLayerSourceProps, RasterLayerStateProps, RectangleBoundsProps, RectangleProps, RectangleStateProps, RectanglesProps };

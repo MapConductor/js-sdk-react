@@ -9,8 +9,9 @@ import type { AddProgressCallbacks } from './AddProgress';
 import { useMapViewScope } from './MapViewScope';
 import { Polygon } from './Polygon';
 import { usePolygonCollection } from './PolygonCollection';
-import { rectanglePolygon, useRectangleFromProps } from './RectangleFromProps';
+import { useRectangleFromProps } from './RectangleFromProps';
 
+import { polygonOf } from '@mapconductor/js-sdk-core';
 export interface RectangleStateProps {
     state: RectangleState;
     bounds?: never;
@@ -62,6 +63,6 @@ function RectangleFromBoundsProps(props: RectangleBoundsProps): React.ReactEleme
  */
 export function Rectangles({ states, onAddStart, onAddProgress, onAddEnd }: RectanglesProps): null {
     const { polygonCollector } = useMapViewScope();
-    usePolygonCollection(polygonCollector, states, rectanglePolygon, { onAddStart, onAddProgress, onAddEnd });
+    usePolygonCollection(polygonCollector, states, polygonOf, { onAddStart, onAddProgress, onAddEnd });
     return null;
 }

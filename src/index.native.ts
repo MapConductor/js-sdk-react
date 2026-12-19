@@ -11,7 +11,7 @@ export * from './Polygon.native';
 export * from './Rectangle.native';
 export * from './Polyline.native';
 export * from './RasterLayer.native';
-export * from './marker/MarkerAnimationStore';
+export { MarkerAnimationStore } from '@mapconductor/js-sdk-core';
 export * from './marker/ReactNativeImageIcon';
 export * from './marker/NativeMarkerBatch';
 export * from './marker/IconScaleBridge.native';

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { OwnedOverlays } from './OwnedOverlays';
 import {
   createCircleState,
   type CircleState,
   type GeoPoint,
   type OnCircleEventHandler,
   type Serializable,
+  OwnedOverlays,
+  syncCircleState,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
 import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
@@ -151,17 +152,4 @@ export function Circles({ states, onAddStart, onAddProgress, onAddEnd }: Circles
   useEffect(() => () => owned.clear(), [owned]);
 
   return null;
-}
-
-function syncCircleState(target: CircleState, source: CircleState): void {
-  if (target.center !== source.center) target.center = source.center;
-  if (target.radiusMeters !== source.radiusMeters) target.radiusMeters = source.radiusMeters;
-  if (target.strokeColor !== source.strokeColor) target.strokeColor = source.strokeColor;
-  if (target.strokeWidth !== source.strokeWidth) target.strokeWidth = source.strokeWidth;
-  if (target.fillColor !== source.fillColor) target.fillColor = source.fillColor;
-  if (target.geodesic !== source.geodesic) target.geodesic = source.geodesic;
-  if (target.clickable !== source.clickable) target.clickable = source.clickable;
-  if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
-  if (target.extra !== source.extra) target.extra = source.extra;
-  if (target.onClick !== source.onClick) target.onClick = source.onClick;
 }

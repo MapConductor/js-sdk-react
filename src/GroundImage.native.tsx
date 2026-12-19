@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { OwnedOverlays } from './OwnedOverlays';
 import {
   createGroundImageState,
   GROUND_IMAGE_DEFAULT_TILE_SIZE,
@@ -7,6 +6,7 @@ import {
   type GroundImageState,
   type OnGroundImageEventHandler,
   type Serializable,
+  OwnedOverlays,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
 
