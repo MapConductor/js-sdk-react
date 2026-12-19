@@ -5,6 +5,7 @@ import {
   isNativeDescribableStyle,
   MapCameraPosition,
   mapViewStateInternal,
+  MapViewBinder,
 } from '@mapconductor/js-sdk-core';
 import {
   InfoBubbleLayer,
@@ -22,7 +23,6 @@ import {
 } from '../marker/IconScaleBridge.native';
 import type { MapViewBaseProps } from '../map/MapViewBaseProps';
 import type { MarkerTilingOptions, MapDesignTypeInterface, MapViewStateInterface } from '@mapconductor/js-sdk-core';
-import { useCollectAndRenderOverlays } from '../CollectAndRenderOverlays';
 import { useCameraRestriction } from '../hooks/useCameraRestriction';
 import { useMapUISettings } from '../hooks/useMapUISettings';
 import { useNativeCapabilityDeclarations } from '../hooks/useNativeCapabilityDeclarations';
@@ -133,7 +133,14 @@ export function NativeMapViewHost<
     return undefined;
   }, [mapStyle, onStyleDiagnostics]);
 
-  useCollectAndRenderOverlays(registry, controller);
+  // The wiring every provider view shares (js-sdk-core MapViewBinder,
+  // android-sdk-core's MapViewBinder): overlay rendering and in-place updates.
+  // The bridge controller's marker animation host is a no-op (native animates).
+  useEffect(() => {
+    const binder = new MapViewBinder(scope, registry);
+    binder.bindOverlays(controller);
+    return () => binder.unbindOverlays();
+  }, [controller, scope, registry]);
   // ネイティブ側に範囲制限 API を渡していないため、BaseMapViewController の
   // クランプ方式で効く（android-sdk の HERE/ArcGIS/TomTom と同じ振り分け）。
   useCameraRestriction(controller, { cameraRestriction });
@@ -152,48 +159,6 @@ export function NativeMapViewHost<
     );
     return () => unregisterIconScaleCallback(viewId);
   }, [markerTilingOptions?.iconScaleCallback, scope]);
-
-  useEffect(() => {
-    scope.markerCollector.setUpdateHandler((marker) => {
-      if (controller.hasMarker(marker)) {
-        void controller.updateMarker(marker);
-      }
-    });
-    scope.circleCollector.setUpdateHandler((circle) => {
-      if (controller.hasCircle(circle)) {
-        void controller.updateCircle(circle);
-      }
-    });
-    scope.groundImageCollector.setUpdateHandler((groundImage) => {
-      if (controller.hasGroundImage(groundImage)) {
-        void controller.updateGroundImage(groundImage);
-      }
-    });
-    scope.polylineCollector.setUpdateHandler((polyline) => {
-      if (controller.hasPolyline(polyline)) {
-        void controller.updatePolyline(polyline);
-      }
-    });
-    scope.polygonCollector.setUpdateHandler((polygon) => {
-      if (controller.hasPolygon(polygon)) {
-        void controller.updatePolygon(polygon);
-      }
-    });
-    scope.rasterLayerCollector.setUpdateHandler((rasterLayer) => {
-      if (controller.hasRasterLayer(rasterLayer)) {
-        void controller.updateRasterLayer(rasterLayer);
-      }
-    });
-
-    return () => {
-      scope.markerCollector.setUpdateHandler(null);
-      scope.circleCollector.setUpdateHandler(null);
-      scope.groundImageCollector.setUpdateHandler(null);
-      scope.polylineCollector.setUpdateHandler(null);
-      scope.polygonCollector.setUpdateHandler(null);
-      scope.rasterLayerCollector.setUpdateHandler(null);
-    };
-  }, [controller, scope]);
 
   onMapLoadedRef.current = onMapLoaded;
   onMapClickRef.current = onMapClick;
