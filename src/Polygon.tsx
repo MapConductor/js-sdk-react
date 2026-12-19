@@ -10,7 +10,7 @@ import {
   type GeoPoint,
   type GeoRectBounds,
   type Serializable,
-  fromLatLng,
+  boundsRing,
 } from '@mapconductor/js-sdk-core';
 
 export interface PolygonStateProps {
@@ -141,17 +141,8 @@ function PolygonFromPointsProps(props: PolygonPointsProps): React.ReactElement |
 }
 
 function PolygonFromBoundsProps({ bounds, ...rest }: PolygonBoundsProps): React.ReactElement | null {
-    const ne = bounds.northEast;
-    const sw = bounds.southWest;
-    if (!ne || !sw) return null;
-
-    const points: GeoPoint[] = [
-        ne,
-        fromLatLng({ latitude: sw.latitude, longitude: ne.longitude }),
-        sw,
-        fromLatLng({ latitude: ne.latitude, longitude: sw.longitude }),
-        ne,
-    ];
+    const points = boundsRing(bounds);
+    if (!points) return null;
 
     return <PolygonFromPointsProps points={points} {...rest} />;
 }

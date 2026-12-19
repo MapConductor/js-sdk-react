@@ -1,7 +1,7 @@
 export { M as MapContext, a as MapContextInternal, b as MapContextValue, c as MapServiceRegistryProvider, d as createMapContextValue, m as mapContextInternal, u as useMapLoaded, e as useMapServiceRegistry } from './MapServiceRegistryContext-CJDejYDF.js';
 import { M as MapViewScope } from './MapViewScope-CqaIEXA5.js';
 export { a as MapViewScopeProvider } from './MapViewScope-CqaIEXA5.js';
-import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, AddProgressCallbacks, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, RectangleState, OnRectangleEventHandler, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
+import { MarkerState, Serializable, GeoPoint, MarkerIcon, MarkerAnimation, OnMarkerEventHandler, AddProgressCallbacks, CircleState, OnCircleEventHandler, PolygonState, OnPolygonEventHandler, GeoRectBounds, RectangleState, OnRectangleEventHandler, PolylineState, OnPolylineEventHandler, GroundImageState, OnGroundImageEventHandler, RasterLayerState, RasterLayerSource, MapCameraPosition, AttributionRule, Offset, InfoBubbleStyleValues, MarkerAnimationOverlayEntry } from '@mapconductor/js-sdk-core';
 export { AddProgressCallbacks, MarkerAnimationStore } from '@mapconductor/js-sdk-core';
 import * as React from 'react';
 import React__default, { CSSProperties, ReactNode } from 'react';
@@ -350,15 +350,6 @@ interface InfoBubbleOverlayProps {
  * Positions its children at the correct screen coordinates relative to a map marker.
  * Mirrors `InfoBubbleOverlay` from `InfoWindowOverlay.kt`.
  */
-
-interface InfoBubbleStyleValues {
-    bubbleColor?: string;
-    borderColor?: string;
-    borderWidth?: number;
-    contentPadding?: number;
-    cornerRadius?: number;
-    tailSize?: number;
-}
 
 interface DrawInfoBubbleProps extends InfoBubbleStyleValues {
     /** Added to the bubble's class list, next to `mc-info-bubble`. */

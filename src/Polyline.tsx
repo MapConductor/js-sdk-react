@@ -9,9 +9,9 @@ import {
   type GeoPoint,
   type GeoRectBounds,
   type Serializable,
-  fromLatLng,
   OwnedOverlays,
   syncPolylineState,
+  boundsRing,
 } from '@mapconductor/js-sdk-core';
 
 export interface PolylineStateProps {
@@ -148,17 +148,8 @@ function PolylineFromPointsProps(props: PolylinePointsProps): React.ReactElement
 }
 
 function PolylineFromBoundsProps({ bounds, ...rest }: PolylineBoundsProps): React.ReactElement | null {
-    const ne = bounds.northEast;
-    const sw = bounds.southWest;
-    if (!ne || !sw) return null;
-
-    const points: GeoPoint[] = [
-        ne,
-        fromLatLng({ latitude: sw.latitude, longitude: ne.longitude }),
-        sw,
-        fromLatLng({ latitude: ne.latitude, longitude: sw.longitude }),
-        ne,
-    ];
+    const points = boundsRing(bounds);
+    if (!points) return null;
 
     return <PolylineFromPointsProps points={points} {...rest} />;
 }

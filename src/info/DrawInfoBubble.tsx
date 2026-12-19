@@ -1,6 +1,6 @@
 import { useInsertionEffect, type ReactNode } from 'react';
-import { ensureInfoBubbleStyles, infoBubblePropsRule, type InfoBubbleStyleValues } from './infoBubbleStyles';
 
+import { ensureInfoBubbleStyles, infoBubblePropsRule, type InfoBubbleStyleValues } from '@mapconductor/js-sdk-core';
 interface DrawInfoBubbleProps extends InfoBubbleStyleValues {
     /** Added to the bubble's class list, next to `mc-info-bubble`. */
     className?: string;
