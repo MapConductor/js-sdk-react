@@ -27,3 +27,4 @@ export {
   toNativeMarkerTilingOptions,
   type NativeMarkerTilingOptions,
 } from './native-bridge/nativePayloads';
+export { stackInfoBubbles } from './info/InfoBubbleStacking';

@@ -19,3 +19,4 @@ export { useMarkerRenderingSupport } from './hooks/useMarkerRenderingSupport';
 export { useMapViewStyle } from './hooks/useMapViewStyle';
 export { useVectorStyleMutationSupport } from './hooks/useVectorStyleMutationSupport';
 export type { StylePatchableGlMap } from './hooks/useVectorStyleMutationSupport';
+export { stackInfoBubbles } from './info/InfoBubbleStacking';
