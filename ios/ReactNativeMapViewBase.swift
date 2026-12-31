@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import MapConductorCore
+@_spi(MapConductorDriver) import MapConductorCore
 import SwiftUI
 import UIKit
 
@@ -65,6 +65,16 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
     private var ingestPendingMarkers: [MarkerState] = []
     private var ingestMarkerIcons: [(any MarkerIconProtocol)?] = []
     private var activeCompositionGeneration: Int?
+    /// 円・線・ポリゴン・地表画像の一括追加の途中経過（種類ごと）。``markerIngestQueue`` でだけ触る。
+    private var ingestOverlayCompositions: [String: (generation: Int, states: [Any])] = [:]
+    /// 同じく、メインスレッド側から見た進行中の世代（ACK を返すかどうかの判定用）。
+    private var activeOverlayCompositions: [String: Int] = [:]
+    /// commit を地図へ渡したが、まだ描き終わっていない世代（種類ごと）。円・線・ポリゴンは
+    /// ネイティブの ``Circles`` などの onAddEnd で JS に完了を返す（``overlayAddEnded(_:)``）。
+    private var drawingOverlayCompositions: [String: Int] = [:]
+    /// ``Circles`` / ``Polylines`` / ``Polygons`` の onAddStart〜onAddEnd を数える。SwiftUI では
+    /// ``MapViewBase`` が持つものを、SwiftUI を通らないこのビューが自分で持つ。
+    private let addProgress = AddProgressHost()
     private var pendingMarkerUpdates: [[String: Any]] = []
     private var markerScaleViewId = 0
     private var infoBubblePositions: [(id: String, point: GeoPoint)] = []
@@ -160,7 +170,9 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
         notReadyLabel?.removeFromSuperview()
         notReadyLabel = nil
         initialized = true
-        let mapView = host.mcMakeMapView(content: buildContent())
+        let content = buildContent()
+        addProgress.sync(content: content)
+        let mapView = host.mcMakeMapView(content: content)
         self.mapView = mapView
         mapView.frame = bounds
         insertSubview(mapView, at: 0)
@@ -192,7 +204,10 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.contentUpdateScheduled = false
-            self.host.mcUpdateContent(self.buildContent())
+            let content = self.buildContent()
+            // 地図に渡す前に。MapViewBase と同じ順で、最初の到着より先にリストを知らせる。
+            self.addProgress.sync(content: content)
+            self.host.mcUpdateContent(content)
         }
     }
 
@@ -211,9 +226,14 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
         var content = MapServiceRegistryScope.with(host.mcServiceRegistry) { () -> MapViewContent in
             var content = MapViewContent()
             content.markers = markers.map(Marker.init(state:))
-            content.circles = circles.map(Circle.init(state:))
-            content.polygons = polygons.map(Polygon.init(state:))
-            content.polylines = polylines.map(Polyline.init(state:))
+            // ネイティブの一括コンポーネントで渡す。描き終わり（タイルの描画まで）が
+            // onAddEnd で分かり、JS の <Circles> などの onAddEnd はそれを待つ。
+            Circles(circles, onAddEnd: { [weak self] _ in self?.overlayAddEnded("circle") })
+                .append(to: &content)
+            Polygons(polygons, onAddEnd: { [weak self] _ in self?.overlayAddEnded("polygon") })
+                .append(to: &content)
+            Polylines(polylines, onAddEnd: { [weak self] _ in self?.overlayAddEnded("polyline") })
+                .append(to: &content)
             content.groundImages = groundImages.map(GroundImage.init(state:))
             content.rasterLayers = rasterLayers.map(RasterLayer.init(state:))
             content.markerTilingOptions = tiling
@@ -279,10 +299,13 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
     @objc public func clearOverlays() {
         activeCompositionGeneration = nil
         pendingMarkerUpdates.removeAll()
+        activeOverlayCompositions.removeAll()
+        drawingOverlayCompositions.removeAll()
         markerIngestQueue.async { [weak self] in
             self?.ingestCompositionGeneration = nil
             self?.ingestPendingMarkers.removeAll()
             self?.ingestMarkerIcons.removeAll()
+            self?.ingestOverlayCompositions.removeAll()
         }
         markersById.removeAll()
         markers = []
@@ -387,6 +410,111 @@ open class MCReactNativeMapViewBase: UIView, MCReactNativeMapHostDelegate {
             markersById[state.id] = state
             markers.append(state)
         }
+    }
+
+    // MARK: - 一括追加（円・線・ポリゴン・地表画像）
+
+    /// `<Circles>` / `<Polylines>` / `<Polygons>` / `<GroundImages>` の一括追加。
+    /// マーカーの begin / append / commit と同じ作り: デコードは ``markerIngestQueue`` で行い、
+    /// バッチごとに ACK を返して JS に次を送らせ、commit で 1 回だけコンテンツへ反映する。
+    @objc public func beginOverlayComposition(_ kind: String, generation: Int) {
+        activeOverlayCompositions[kind] = generation
+        markerIngestQueue.async { [weak self] in
+            self?.ingestOverlayCompositions[kind] = (generation: generation, states: [])
+        }
+    }
+
+    @objc public func appendOverlayComposition(_ kind: String, generation: Int, sequence: Int, payload: [String: Any]) {
+        markerIngestQueue.async { [weak self] in
+            guard let self, var composition = self.ingestOverlayCompositions[kind],
+                  composition.generation == generation else { return }
+            // 辞書の値を書き換える間は辞書から外し、配列のコピーを避ける。
+            self.ingestOverlayCompositions[kind] = nil
+            composition.states.append(contentsOf: self.decodeOverlayBatch(kind, payload))
+            self.ingestOverlayCompositions[kind] = composition
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activeOverlayCompositions[kind] == generation else { return }
+                self.eventHandler?(
+                    "overlayCompositionBatchProcessed",
+                    ["kind": kind, "generation": generation, "sequence": sequence]
+                )
+            }
+        }
+    }
+
+    @objc public func commitOverlayComposition(_ kind: String, generation: Int) {
+        markerIngestQueue.async { [weak self] in
+            guard let self, let composition = self.ingestOverlayCompositions[kind],
+                  composition.generation == generation else { return }
+            self.ingestOverlayCompositions[kind] = nil
+            let states = composition.states
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.activeOverlayCompositions[kind] == generation else { return }
+                self.activeOverlayCompositions[kind] = nil
+                switch kind {
+                case "circle": self.circles = states.compactMap { $0 as? CircleState }
+                case "polyline": self.polylines = states.compactMap { $0 as? PolylineState }
+                case "polygon": self.polygons = states.compactMap { $0 as? PolygonState }
+                case "groundImage": self.groundImages = states.compactMap { $0 as? GroundImageState }
+                default: return
+                }
+                self.setNeedsContentUpdate()
+                if kind == "groundImage" || states.isEmpty {
+                    // 地表画像には描き終わりの通知が無い。空のリストは描くものが無い
+                    // （空のあとの空では onAddEnd も来ない）。地図へ渡した後で返す。
+                    DispatchQueue.main.async { [weak self] in
+                        self?.emitOverlayCompositionCommitted(kind, generation: generation)
+                    }
+                } else {
+                    self.drawingOverlayCompositions[kind] = generation
+                }
+            }
+        }
+    }
+
+    /// ネイティブの ``Circles`` などの onAddEnd。描きかけの commit があれば JS に完了を返す。
+    /// カメラ移動でタイルを描いただけの onAddEnd では何も返さない。
+    private func overlayAddEnded(_ kind: String) {
+        guard let generation = drawingOverlayCompositions.removeValue(forKey: kind) else { return }
+        emitOverlayCompositionCommitted(kind, generation: generation)
+    }
+
+    /// commit を地図が描き終えた。JS の onAddEnd（NativeOverlayComposition.ts の
+    /// OVERLAY_COMPOSITION_COMMITTED）。
+    private func emitOverlayCompositionCommitted(_ kind: String, generation: Int) {
+        eventHandler?(
+            "overlayCompositionBatchProcessed",
+            ["kind": kind, "generation": generation, "sequence": -1]
+        )
+    }
+
+    private nonisolated func decodeOverlayBatch(_ kind: String, _ payload: [String: Any]) -> [Any] {
+        switch kind {
+        case "circle":
+            return mcCircleStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("circleClick", key: "circleId", id: id, point: event.clicked)
+            })
+        case "polyline":
+            return mcPolylineStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("polylineClick", key: "polylineId", id: id, point: event.clicked)
+            })
+        case "polygon":
+            return mcPolygonStatesFromBatch(payload, onClick: { [weak self] id, event in
+                self?.emitOverlayClick("polygonClick", key: "polygonId", id: id, point: event.clicked)
+            })
+        case "groundImage":
+            return mcGroundImageStatesFromBatch(payload, onClick: { [weak self] id, event in
+                guard let clicked = event.clicked else { return }
+                self?.emitOverlayClick("groundImageClick", key: "groundImageId", id: id, point: clicked)
+            })
+        default:
+            return []
+        }
+    }
+
+    private nonisolated func emitOverlayClick(_ name: String, key: String, id: String, point: GeoPointProtocol) {
+        let body: [String: Any] = [key: id, "point": mcPointPayload(point)]
+        MainActor.assumeIsolated { self.eventHandler?(name, body) }
     }
 
     @objc public func compositionCircles(_ payload: [[String: Any]]) {

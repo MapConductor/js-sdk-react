@@ -69,9 +69,10 @@ function AnimatedMarkerImage({
     return () => {
       cancelled = true;
     };
-    // entry identity (via id) is stable for the lifetime of one animation run
+    // One run per entry: the layer keys this view by id and serial, so a new
+    // animation of the marker mounts a new view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry.id]);
+  }, [entry]);
 
   return (
     <img
@@ -91,6 +92,14 @@ function AnimatedMarkerImage({
     />
   );
 }
+
+/**
+ * Which run of its marker's animations [entry] is: js-sdk-core's store gives
+ * each start a larger `serial` (a core without it gives none, and the view is
+ * keyed by id alone, as before).
+ */
+const runOf = (entry: MarkerAnimationOverlayEntry): number =>
+  (entry as MarkerAnimationOverlayEntry & { serial?: number }).serial ?? 0;
 
 /**
  * Screen-space marker-animation overlay: a sibling layer sandwiched between
@@ -119,7 +128,11 @@ export function MarkerAnimationLayer({
   return (
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
       {entries.map((entry) => (
-        <AnimatedMarkerImage key={entry.id} entry={entry} resolveScreenOffset={resolveScreenOffset} />
+        <AnimatedMarkerImage
+          key={`${entry.id}:${runOf(entry)}`}
+          entry={entry}
+          resolveScreenOffset={resolveScreenOffset}
+        />
       ))}
     </div>
   );

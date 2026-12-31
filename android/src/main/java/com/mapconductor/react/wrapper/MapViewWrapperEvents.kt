@@ -145,6 +145,21 @@ class MapViewWrapperEventEmitter(
         )
     }
 
+    fun emitOverlayCompositionBatchProcessed(
+        kind: String,
+        generation: Int,
+        sequence: Int,
+    ) {
+        emit(
+            "topOverlayCompositionBatchProcessed",
+            Arguments.createMap().apply {
+                putString("kind", kind)
+                putInt("generation", generation)
+                putInt("sequence", sequence)
+            },
+        )
+    }
+
     /** マーカー由来の出来事を、名前に応じた RN イベントへ振り分ける。 */
     fun handleMarkerEvent(
         eventName: String,

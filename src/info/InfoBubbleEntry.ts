@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import type { GeoPoint, MarkerIcon, Offset } from '@mapconductor/js-sdk-core';
+import type { InfoBubbleEntry as CoreInfoBubbleEntry } from '@mapconductor/js-sdk-core';
 
-export interface InfoBubbleEntry {
-    readonly id: string;
-    readonly positionProvider: () => GeoPoint;
+/** js-sdk-core's `InfoBubbleEntry` with the bubble as a `ReactNode`. */
+export interface InfoBubbleEntry extends CoreInfoBubbleEntry {
+    /** The marker the bubble belongs to, when its id differs from the bubble's (React Native). */
     readonly markerId?: string | null;
-    readonly icon: MarkerIcon | null;
-    readonly tailOffset: Offset;
+    /** The zIndex of the marker the bubble belongs to, read when the bubbles are stacked. */
+    readonly zIndexProvider?: () => number | null;
     readonly content: ReactNode;
 }

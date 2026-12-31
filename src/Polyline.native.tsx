@@ -1,14 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   createPolylineState,
-  fromLatLng,
   type GeoPoint,
   type GeoRectBounds,
   type OnPolylineEventHandler,
   type PolylineState,
   type Serializable,
+  OwnedOverlays,
+  syncPolylineState,
+  boundsRing,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
+import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
+import { useOverlayTileActivity } from './OverlayTileActivity';
 
 export interface PolylineStateProps {
   state: PolylineState;
@@ -33,23 +37,23 @@ function PolylineWithState({ state }: PolylineStateProps): null {
   return null;
 }
 
-interface PolylineCommonProps {
+interface PolylineCommonProps<TExtra extends Serializable = Serializable> {
   id?: string | null;
   strokeColor?: string;
   strokeWidth?: number;
   geodesic?: boolean;
   zIndex?: number;
-  extra?: Serializable | null;
-  onClick?: OnPolylineEventHandler | null;
+  extra?: TExtra | null;
+  onClick?: OnPolylineEventHandler<TExtra> | null;
 }
 
-export interface PolylinePointsProps extends PolylineCommonProps {
+export interface PolylinePointsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
   state?: never;
   points: GeoPoint[];
   bounds?: never;
 }
 
-export interface PolylineBoundsProps extends PolylineCommonProps {
+export interface PolylineBoundsProps<TExtra extends Serializable = Serializable> extends PolylineCommonProps<TExtra> {
   state?: never;
   points?: never;
   bounds: GeoRectBounds;
@@ -58,8 +62,8 @@ export interface PolylineBoundsProps extends PolylineCommonProps {
 export type PolylineProps = PolylineStateProps | PolylinePointsProps | PolylineBoundsProps;
 
 export function Polyline(props: PolylineStateProps): null;
-export function Polyline(props: PolylinePointsProps): React.ReactElement | null;
-export function Polyline(props: PolylineBoundsProps): React.ReactElement | null;
+export function Polyline<TExtra extends Serializable = Serializable>(props: PolylinePointsProps<TExtra>): React.ReactElement | null;
+export function Polyline<TExtra extends Serializable = Serializable>(props: PolylineBoundsProps<TExtra>): React.ReactElement | null;
 export function Polyline(props: PolylineProps): React.ReactElement | null {
   if (isPolylinePointsProps(props)) {
     return <PolylineFromPointsProps {...props} />;
@@ -127,17 +131,46 @@ function PolylineFromPointsProps(props: PolylinePointsProps): React.ReactElement
 }
 
 function PolylineFromBoundsProps({ bounds, ...rest }: PolylineBoundsProps): React.ReactElement | null {
-  const ne = bounds.northEast;
-  const sw = bounds.southWest;
-  if (!ne || !sw) return null;
-
-  const points: GeoPoint[] = [
-    ne,
-    fromLatLng({ latitude: sw.latitude, longitude: ne.longitude }),
-    sw,
-    fromLatLng({ latitude: ne.latitude, longitude: sw.longitude }),
-    ne,
-  ];
+  const points = boundsRing(bounds);
+  if (!points) return null;
 
   return <PolylineFromPointsProps points={points} {...rest} />;
+}
+
+interface PolylinesProps extends AddProgressCallbacks {
+  /** An array or a collection that can be iterated again on remount. */
+  states: Iterable<PolylineState>;
+}
+
+/**
+ * Efficiently registers many polylines without per-polyline effects, the same way
+ * `<Markers>` does: one diff against the previous list and one collector update.
+ * The native bridge then sends them in batches with an ACK per batch (see
+ * `NativeOverlayBatch.ts`), so tens of thousands reach the map without one huge
+ * bridge message. Mirrors `Polylines(states)` on Android and iOS.
+ *
+ * Only this instance's ids are added and removed, so several `<Polylines>` and
+ * `<Polyline>` can share one map; unmounting removes this instance's polylines
+ * and no others.
+ */
+export function Polylines({ states, onAddStart, onAddProgress, onAddEnd }: PolylinesProps): null {
+  const { polylineCollector } = useMapViewScope();
+  const owned = useMemo(
+    () => new OwnedOverlays(polylineCollector, syncPolylineState),
+    [polylineCollector]
+  );
+
+  const trackAdd = useAddProgress(
+    { onAddStart, onAddProgress, onAddEnd },
+    useOverlayTileActivity('polyline')
+  );
+
+  useEffect(() => {
+    const { added, removedIds } = owned.set(states);
+    trackAdd(added, removedIds, owned.size);
+  }, [states, owned, trackAdd]);
+
+  useEffect(() => () => owned.clear(), [owned]);
+
+  return null;
 }

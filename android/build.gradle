@@ -29,7 +29,9 @@ android {
 
     externalNativeBuild {
       cmake {
-        arguments "-DANDROID_STL=c++_shared"
+        // NDK 27 は既定で 4KB 整列の .so を吐く。Android 15 以降の 16KB ページ端末で
+        // 読めるように、LOAD セグメントを 16KB に揃える（NDK 28 以降は既定でオン）。
+        arguments "-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
       }
     }
   }
@@ -57,12 +59,12 @@ dependencies {
   implementation "com.facebook.fbjni:fbjni:0.7.0"
   implementation platform("androidx.compose:compose-bom:2025.02.00")
   implementation "androidx.compose.ui:ui"
-  api("com.mapconductor:compose:1.4.0")
+  api("com.mapconductor:compose:1.5.0")
   // ベクタースタイルは**任意**。`compileOnly` なのは、このモジュールが
   // 全 RN プロバイダの土台で、スタイルを使わないアプリにも 3 ABI 分の
   // ネイティブライブラリ（合わせて約 1.3MB）を背負わせたくないため。
   // 使うアプリはアプリ側の build.gradle で
   // `implementation("com.mapconductor:vectorstyle")` を足す。
   // 無ければ `vectorStyle` prop は診断を 1 本出して何もしない。
-  compileOnly("com.mapconductor:vectorstyle:1.4.0")
+  compileOnly("com.mapconductor:vectorstyle:1.5.0")
 }

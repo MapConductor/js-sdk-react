@@ -1,12 +1,16 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   createCircleState,
   type CircleState,
   type GeoPoint,
   type OnCircleEventHandler,
   type Serializable,
+  OwnedOverlays,
+  syncCircleState,
 } from '@mapconductor/js-sdk-core';
 import { useMapViewScope } from './MapViewScope.native';
+import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
+import { useOverlayTileActivity } from './OverlayTileActivity';
 
 export interface CircleStateProps {
   state: CircleState;
@@ -31,7 +35,7 @@ function CircleWithState({ state }: CircleStateProps): null {
   return null;
 }
 
-export interface CirclePositionProps {
+export interface CirclePositionProps<TExtra extends Serializable = Serializable> {
   state?: never;
   center: GeoPoint;
   radiusMeters: number;
@@ -42,14 +46,14 @@ export interface CirclePositionProps {
   zIndex?: number | null;
   geodesic?: boolean;
   clickable?: boolean;
-  extra?: Serializable | null;
-  onClick?: OnCircleEventHandler | null;
+  extra?: TExtra | null;
+  onClick?: OnCircleEventHandler<TExtra> | null;
 }
 
 export type CircleProps = CircleStateProps | CirclePositionProps;
 
 export function Circle(props: CircleStateProps): null;
-export function Circle(props: CirclePositionProps): React.ReactElement | null;
+export function Circle<TExtra extends Serializable = Serializable>(props: CirclePositionProps<TExtra>): React.ReactElement | null;
 export function Circle(props: CircleProps): React.ReactElement | null {
   if (isCirclePositionProps(props)) return <CircleFromPositionProps {...props} />;
   return <CircleWithState state={props.state} />;
@@ -110,4 +114,42 @@ function CircleFromPositionProps(props: CirclePositionProps): React.ReactElement
   }, [state, props.onClick]);
 
   return <CircleWithState state={state} />;
+}
+
+interface CirclesProps extends AddProgressCallbacks {
+  /** An array or a collection that can be iterated again on remount. */
+  states: Iterable<CircleState>;
+}
+
+/**
+ * Efficiently registers many circles without per-circle effects, the same way
+ * `<Markers>` does: one diff against the previous list and one collector update.
+ * The native bridge then sends them in batches with an ACK per batch
+ * (see `NativeOverlayBatch.ts`), so tens of thousands reach the map without one
+ * huge bridge message. Mirrors `Circles(states)` on Android and iOS.
+ *
+ * Only this instance's ids are added and removed, so several `<Circles>` and
+ * `<Circle>` can share one map; unmounting removes this instance's circles
+ * and no others.
+ */
+export function Circles({ states, onAddStart, onAddProgress, onAddEnd }: CirclesProps): null {
+  const { circleCollector } = useMapViewScope();
+  const owned = useMemo(
+    () => new OwnedOverlays(circleCollector, syncCircleState),
+    [circleCollector]
+  );
+
+  const trackAdd = useAddProgress(
+    { onAddStart, onAddProgress, onAddEnd },
+    useOverlayTileActivity('circle')
+  );
+
+  useEffect(() => {
+    const { added, removedIds } = owned.set(states);
+    trackAdd(added, removedIds, owned.size);
+  }, [states, owned, trackAdd]);
+
+  useEffect(() => () => owned.clear(), [owned]);
+
+  return null;
 }

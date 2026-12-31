@@ -25,6 +25,8 @@ import {
   type GroundImageCapable,
   type GroundImageState,
   type MarkerAnimationOverlayHost,
+  type OverlayKind,
+  type TileActivity,
   type MarkerCapable,
   type MarkerState,
   type MapCameraPosition,
@@ -54,6 +56,19 @@ import {
   encodeMarkerBatch,
   NATIVE_MARKER_BATCH_SIZE,
 } from '../marker/NativeMarkerBatch';
+import {
+  encodeCircleBatch,
+  encodeGroundImageBatch,
+  encodePolygonBatch,
+  encodePolylineBatch,
+  groundImageStateToNative,
+  NativeColorCache,
+  polygonPointCount,
+  polylinePointCount,
+  splitOverlayBatches,
+  type NativeOverlayKind,
+} from './NativeOverlayBatch';
+import { NativeOverlayCompositionChannel } from './NativeOverlayComposition';
 
 /**
  * ネイティブビューの ref。`requireNativeComponent` が返すホストコンポーネントの
@@ -89,10 +104,37 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
   private readonly polygonStates = new Map<string, PolygonState>();
   private readonly polylineStates = new Map<string, PolylineState>();
   private readonly rasterLayerStates = new Map<string, RasterLayerState>();
-  private pendingPolygons: Array<ReturnType<typeof polygonStateToNative>> | null = null;
-  private pendingCircles: Array<ReturnType<typeof circleStateToNative>> | null = null;
-  private pendingGroundImages: Array<ReturnType<typeof groundImageStateToNative>> | null = null;
-  private pendingPolylines: Array<ReturnType<typeof polylineStateToNative>> | null = null;
+  private readonly nativeColors = new NativeColorCache();
+  /**
+   * Circles, polylines, polygons and ground images travel like markers: in
+   * batches, each acknowledged by native, then one commit. See
+   * `NativeOverlayComposition.ts`.
+   */
+  private readonly circleComposition = this.overlayChannel<CircleState>('circle', {
+    states: this.circleStates,
+    split: (states) => splitOverlayBatches(states),
+    encodeBatch: (batch) => encodeCircleBatch(batch, this.nativeColors),
+    sendUpdate: (state) => this.dispatchCommand('updateCircle', [circleStateToNative(state)]),
+  });
+  private readonly polylineComposition = this.overlayChannel<PolylineState>('polyline', {
+    states: this.polylineStates,
+    split: (states) => splitOverlayBatches(states, polylinePointCount),
+    encodeBatch: (batch) => encodePolylineBatch(batch, this.nativeColors),
+    sendUpdate: (state) => this.dispatchCommand('updatePolyline', [polylineStateToNative(state)]),
+  });
+  private readonly polygonComposition = this.overlayChannel<PolygonState>('polygon', {
+    states: this.polygonStates,
+    split: (states) => splitOverlayBatches(states, polygonPointCount),
+    encodeBatch: (batch) => encodePolygonBatch(batch, this.nativeColors),
+    sendUpdate: (state) => this.dispatchCommand('updatePolygon', [polygonStateToNative(state)]),
+  });
+  private readonly groundImageComposition = this.overlayChannel<GroundImageState>('groundImage', {
+    states: this.groundImageStates,
+    split: (states) => splitOverlayBatches(states),
+    encodeBatch: (batch) => encodeGroundImageBatch(batch),
+    sendUpdate: (state) =>
+      this.dispatchCommand('updateGroundImage', [groundImageStateToNative(state)]),
+  });
   private pendingRasterLayers: Array<ReturnType<typeof rasterLayerStateToNative>> | null = null;
   private markerClickListener: OnMarkerEventHandler | null = null;
   private circleClickListener: OnCircleEventHandler | null = null;
@@ -127,10 +169,7 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
     this.polygonStates.clear();
     this.polylineStates.clear();
     this.rasterLayerStates.clear();
-    this.pendingPolygons = this.mapLoaded ? null : [];
-    this.pendingCircles = this.mapLoaded ? null : [];
-    this.pendingGroundImages = this.mapLoaded ? null : [];
-    this.pendingPolylines = this.mapLoaded ? null : [];
+    this.cancelOverlayCompositions();
     this.pendingRasterLayers = this.mapLoaded ? null : [];
     this.dispatchCommand('clearOverlays', []);
   }
@@ -201,32 +240,18 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
   async compositionPolylines(data: PolylineState[]): Promise<void> {
     this.polylineStates.clear();
     data.forEach((state) => this.polylineStates.set(state.id, state));
-    const payload = data.map(polylineStateToNative);
-    if (!this.mapLoaded) {
-      this.pendingPolylines = payload;
-      return;
-    }
-    this.dispatchCommand('compositionPolylines', [payload]);
+    await this.polylineComposition.compose(data);
   }
 
   async compositionCircles(data: CircleState[]): Promise<void> {
     this.circleStates.clear();
     data.forEach((state) => this.circleStates.set(state.id, state));
-    const payload = data.map(circleStateToNative);
-    if (!this.mapLoaded) {
-      this.pendingCircles = payload;
-      return;
-    }
-    this.dispatchCommand('compositionCircles', [payload]);
+    await this.circleComposition.compose(data);
   }
 
   async updateCircle(state: CircleState): Promise<void> {
     this.circleStates.set(state.id, state);
-    if (!this.mapLoaded) {
-      this.pendingCircles = Array.from(this.circleStates.values()).map(circleStateToNative);
-      return;
-    }
-    this.dispatchCommand('updateCircle', [circleStateToNative(state)]);
+    this.circleComposition.update(state);
   }
 
   hasCircle(state: CircleState): boolean {
@@ -240,23 +265,12 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
   async compositionGroundImages(data: GroundImageState[]): Promise<void> {
     this.groundImageStates.clear();
     data.forEach((state) => this.groundImageStates.set(state.id, state));
-    const payload = data.map(groundImageStateToNative);
-    if (!this.mapLoaded) {
-      this.pendingGroundImages = payload;
-      return;
-    }
-    this.dispatchCommand('compositionGroundImages', [payload]);
+    await this.groundImageComposition.compose(data);
   }
 
   async updateGroundImage(state: GroundImageState): Promise<void> {
     this.groundImageStates.set(state.id, state);
-    if (!this.mapLoaded) {
-      this.pendingGroundImages = Array.from(this.groundImageStates.values()).map(
-        groundImageStateToNative
-      );
-      return;
-    }
-    this.dispatchCommand('updateGroundImage', [groundImageStateToNative(state)]);
+    this.groundImageComposition.update(state);
   }
 
   hasGroundImage(state: GroundImageState): boolean {
@@ -270,21 +284,12 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
   async compositionPolygons(data: PolygonState[]): Promise<void> {
     this.polygonStates.clear();
     data.forEach((state) => this.polygonStates.set(state.id, state));
-    const payload = data.map(polygonStateToNative);
-    if (!this.mapLoaded) {
-      this.pendingPolygons = payload;
-      return;
-    }
-    this.dispatchCommand('compositionPolygons', [payload]);
+    await this.polygonComposition.compose(data);
   }
 
   async updatePolygon(state: PolygonState): Promise<void> {
     this.polygonStates.set(state.id, state);
-    if (!this.mapLoaded) {
-      this.pendingPolygons = Array.from(this.polygonStates.values()).map(polygonStateToNative);
-      return;
-    }
-    this.dispatchCommand('updatePolygon', [polygonStateToNative(state)]);
+    this.polygonComposition.update(state);
   }
 
   hasPolygon(state: PolygonState): boolean {
@@ -297,11 +302,7 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
 
   async updatePolyline(state: PolylineState): Promise<void> {
     this.polylineStates.set(state.id, state);
-    if (!this.mapLoaded) {
-      this.pendingPolylines = Array.from(this.polylineStates.values()).map(polylineStateToNative);
-      return;
-    }
-    this.dispatchCommand('updatePolyline', [polylineStateToNative(state)]);
+    this.polylineComposition.update(state);
   }
 
   hasPolyline(state: PolylineState): boolean {
@@ -403,17 +404,14 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
     super.destroy();
     this.cancelMarkerComposition();
     this.pendingMarkerUpdates.clear();
+    this.cancelOverlayCompositions();
     this.circleStates.clear();
-    this.pendingCircles = null;
     this.circleClickListener = null;
     this.groundImageStates.clear();
-    this.pendingGroundImages = null;
     this.groundImageClickListener = null;
     this.polygonStates.clear();
-    this.pendingPolygons = null;
     this.polygonClickListener = null;
     this.polylineStates.clear();
-    this.pendingPolylines = null;
     this.polylineClickListener = null;
     this.nativeMapExtensionEventHandlers.clear();
     this.setCameraMoveStartListener(null);
@@ -426,22 +424,10 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
 
   onNativeMapLoaded(): void {
     this.mapLoaded = true;
-    if (this.pendingCircles) {
-      this.dispatchCommand('compositionCircles', [this.pendingCircles]);
-      this.pendingCircles = null;
-    }
-    if (this.pendingGroundImages) {
-      this.dispatchCommand('compositionGroundImages', [this.pendingGroundImages]);
-      this.pendingGroundImages = null;
-    }
-    if (this.pendingPolygons) {
-      this.dispatchCommand('compositionPolygons', [this.pendingPolygons]);
-      this.pendingPolygons = null;
-    }
-    if (this.pendingPolylines) {
-      this.dispatchCommand('compositionPolylines', [this.pendingPolylines]);
-      this.pendingPolylines = null;
-    }
+    this.circleComposition.onMapLoaded();
+    this.groundImageComposition.onMapLoaded();
+    this.polygonComposition.onMapLoaded();
+    this.polylineComposition.onMapLoaded();
     if (this.pendingRasterLayers) {
       this.dispatchCommand('compositionRasterLayers', [this.pendingRasterLayers]);
       this.pendingRasterLayers = null;
@@ -456,6 +442,23 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
     clearTimeout(ack.timeout);
     this.markerBatchAck = null;
     ack.resolve(true);
+  }
+
+  /**
+   * Busy while circles, polylines, polygons or ground images are on their way
+   * to native: what the collections' onAddStart / onAddEnd follow (see
+   * `useOverlayTileActivity`), as a web tiler's activity is.
+   */
+  overlayTileActivity(kind: OverlayKind): TileActivity | null {
+    return this.overlayChannelFor(kind as NativeOverlayKind)?.activity ?? null;
+  }
+
+  onNativeOverlayCompositionBatchProcessed(
+    kind: NativeOverlayKind,
+    generation: number,
+    sequence: number
+  ): void {
+    this.overlayChannelFor(kind)?.onAck(generation, sequence);
   }
 
   onNativeMapClick(point: GeoPoint): void {
@@ -565,6 +568,44 @@ export class ReactNativeBridgeMapViewController<ViewRef extends NativeViewRef>
     UIManager.dispatchViewManagerCommand(node, commandName, args);
   }
 
+  private overlayChannel<S extends { id: string }>(
+    kind: NativeOverlayKind,
+    options: Omit<
+      ConstructorParameters<typeof NativeOverlayCompositionChannel<S>>[1],
+      'dispatch' | 'isMapLoaded'
+    >
+  ): NativeOverlayCompositionChannel<S> {
+    return new NativeOverlayCompositionChannel<S>(kind, {
+      ...options,
+      dispatch: (command, args) => this.dispatchCommand(command, args),
+      isMapLoaded: () => this.mapLoaded,
+    });
+  }
+
+  private overlayChannelFor(
+    kind: NativeOverlayKind
+  ): Pick<NativeOverlayCompositionChannel<never>, 'onAck' | 'activity'> | null {
+    switch (kind) {
+      case 'circle':
+        return this.circleComposition;
+      case 'polyline':
+        return this.polylineComposition;
+      case 'polygon':
+        return this.polygonComposition;
+      case 'groundImage':
+        return this.groundImageComposition;
+      default:
+        return null;
+    }
+  }
+
+  private cancelOverlayCompositions(): void {
+    this.circleComposition.cancel();
+    this.groundImageComposition.cancel();
+    this.polygonComposition.cancel();
+    this.polylineComposition.cancel();
+  }
+
   private flushPendingMarkerUpdates(): void {
     this.pendingMarkerUpdates.forEach((id) => {
       const state = this.markerStates.get(id);
@@ -646,16 +687,6 @@ function rasterLayerStateToNative(state: RasterLayerState) {
     userAgent: state.userAgent,
     debug: state.debug,
     extraHeaders: state.extraHeaders,
-  };
-}
-
-function groundImageStateToNative(state: GroundImageState) {
-  return {
-    id: state.id,
-    bounds: state.bounds,
-    imageUrl: state.imageUrl,
-    opacity: state.opacity,
-    tileSize: state.tileSize,
   };
 }
 

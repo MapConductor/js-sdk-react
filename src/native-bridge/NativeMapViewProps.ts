@@ -2,6 +2,7 @@ import type { ViewProps } from 'react-native';
 import type { GeoPoint, MapCameraPosition } from '@mapconductor/js-sdk-core';
 import type { NativeMapExtensionEvent } from '../native-extension/NativeMapExtension';
 import type { NativeMarkerTilingOptions } from './nativePayloads';
+import type { NativeOverlayKind } from './NativeOverlayBatch';
 
 /** ネイティブビューが送ってくるイベントの外側の形。 */
 export interface NativeMapViewEvent<T> {
@@ -58,6 +59,9 @@ export interface NativeMapViewProps extends ViewProps {
   onMapLoaded?: () => void;
   onMarkerCompositionBatchProcessed?: (
     event: NativeMapViewEvent<{ generation: number; sequence: number }>
+  ) => void;
+  onOverlayCompositionBatchProcessed?: (
+    event: NativeMapViewEvent<{ kind: NativeOverlayKind; generation: number; sequence: number }>
   ) => void;
   onMapClick?: (event: NativeMapViewEvent<{ point: GeoPoint }>) => void;
   onMapLongClick?: (event: NativeMapViewEvent<{ point: GeoPoint }>) => void;

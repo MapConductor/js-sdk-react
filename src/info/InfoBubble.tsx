@@ -35,7 +35,8 @@ function followMarker(
     // anchored at its bottom tip). Resolve null to that same default so the
     // bubble is offset by the pin's real size instead of collapsing to a
     // zero-size icon and overlapping the marker.
-    const add = () => bubbleCollector.add(buildEntry(icon ?? createDefaultIcon()));
+    // The bubble stacks as its marker does (stackInfoBubbles), so it carries the marker's zIndex.
+    const add = () => bubbleCollector.add({ ...buildEntry(icon ?? createDefaultIcon()), zIndexProvider: () => marker.zIndex });
     add();
     const unsubscribe = marker.asObservable().subscribe(() => {
         if (marker.icon === icon) return;

@@ -9,9 +9,12 @@ import androidx.compose.ui.platform.ComposeView
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
+import com.mapconductor.core.ComponentState
 import com.mapconductor.core.ResourceProvider
 import com.mapconductor.core.controller.BaseMapViewController
+import com.mapconductor.core.controller.OverlayKind
 import com.mapconductor.core.features.GeoPoint
+import com.mapconductor.core.circle.CircleState
 import com.mapconductor.core.groundimage.GroundImageState
 import com.mapconductor.core.map.MapCameraPosition
 import com.mapconductor.core.map.MapOverlayRegistry
@@ -20,6 +23,8 @@ import com.mapconductor.core.marker.MarkerIconInterface
 import com.mapconductor.core.marker.MarkerOverlay
 import com.mapconductor.core.marker.MarkerState
 import com.mapconductor.core.marker.MarkerTilingOptions
+import com.mapconductor.core.polygon.PolygonState
+import com.mapconductor.core.polyline.PolylineState
 import com.mapconductor.core.raster.RasterLayerState
 import com.mapconductor.react.circle.circleStateFromReadableMap
 import com.mapconductor.react.circle.circleStatesFromReadableArray
@@ -35,6 +40,11 @@ import com.mapconductor.react.marker.applyNativeMarkerUpdate
 import com.mapconductor.react.marker.decodeNativeMarkerBatch
 import com.mapconductor.react.marker.decodeNativeMarkerIcon
 import com.mapconductor.react.marker.decodeNativeMarkerState
+import com.mapconductor.react.overlay.OverlayAddProgress
+import com.mapconductor.react.overlay.decodeCircleBatch
+import com.mapconductor.react.overlay.decodeGroundImageBatch
+import com.mapconductor.react.overlay.decodePolygonBatch
+import com.mapconductor.react.overlay.decodePolylineBatch
 import com.mapconductor.react.polygon.polygonStateFromReadableMap
 import com.mapconductor.react.polygon.polygonStatesFromReadableArray
 import com.mapconductor.react.polyline.polylineStateFromReadableMap
@@ -67,6 +77,9 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
     MapConductorMapViewWrapper,
     MapConductorReactNativeHostDelegate {
     companion object {
+        /** commit を地図コントローラへ渡し終えたことを示す ACK の sequence。 */
+        private const val OVERLAY_COMPOSITION_COMMITTED = -1
+
         // 全ラッパーインスタンスで共有する 1 本のバックグラウンドスレッド。
         // ReadableArray/ReadableMap の解析とマーカーアイコンのデコード（JNI + ビットマップ I/O）を
         // UI スレッドから外すためのもの。20k 件規模の compositionMarkers() でも地図が固まらない。
@@ -124,6 +137,13 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
     private var markerCompositionGeneration: Int? = null
     private val markerCompositionBuffer = mutableMapOf<String, MarkerState>()
     private var markerCompositionIcons: List<MarkerIconInterface?> = emptyList()
+    // 円・線・ポリゴン・地表画像の一括追加の途中経過。種類ごとに 1 本。
+    // markerCoroutine（取り込みスレッド）からだけ触る。
+    private val overlayCompositions = HashMap<String, OverlayComposition>()
+    // 前回の commit の id（種類ごと）。描き終わりを数える新規分の判定用。取り込みスレッドでだけ触る。
+    private val overlayCommittedIds = HashMap<String, Set<String>>()
+    // 円・線・ポリゴンの commit を描き終えたかの判定（Compose の onAddEnd と同じ）。メインスレッドでだけ触る。
+    private val overlayAddProgress = HashMap<String, OverlayAddProgress>()
     private var rasterLayerStates: Map<String, RasterLayerState> = emptyMap()
     private var groundImageStates: Map<String, GroundImageState> = emptyMap()
     private var markerTilingOptions = MarkerTilingOptions.Default
@@ -203,6 +223,8 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
         // 破棄する前に参照を null にする。ここより後にコントローラを読むマーカーコルーチンは
         // null を見て何もしない（MarkerManager が破棄済みの参照を掴まない）。
         mapController = null
+        overlayAddProgress.values.forEach { it.dispose() }
+        overlayAddProgress.clear()
         host.destroy()
         mapView = null
         markerCoroutine.cancel()
@@ -425,6 +447,8 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
         // compositionMarkers / updateMarker との順序が保たれる。
         markerCoroutine.launch {
             markerStates = emptyMap()
+            overlayCompositions.clear()
+            overlayCommittedIds.clear()
             runMarkerControllerCall { mapController?.compositionMarkers(emptyList()) }
             withContext(Dispatchers.Main) {
                 mapController?.compositionPolygons(emptyList())
@@ -572,6 +596,128 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
         }
     }
 
+    // ------------------------------------------------- bulk overlay composition
+
+    /**
+     * `<Circles>` / `<Polylines>` / `<Polygons>` / `<GroundImages>` の一括追加。
+     * マーカーの begin / append / commit と同じ作り: デコードは取り込みスレッドで行い、
+     * バッチごとに ACK を返して JS に次を送らせ、commit で 1 回だけコントローラへ渡す。
+     * 数十万件を 1 通のブリッジメッセージで送ると JNI の解析だけで UI が止まるため。
+     */
+    override fun beginOverlayComposition(
+        kind: String,
+        generation: Int,
+    ) {
+        markerCoroutine.launch {
+            overlayCompositions[kind] = OverlayComposition(generation)
+        }
+    }
+
+    override fun appendOverlayComposition(
+        kind: String,
+        generation: Int,
+        sequence: Int,
+        payload: ReadableMap?,
+    ) {
+        markerCoroutine.launch {
+            val composition = overlayCompositions[kind]
+            if (composition?.generation != generation) return@launch
+            val startedAt = SystemClock.elapsedRealtime()
+            val decoded: List<Any> =
+                when (kind) {
+                    "circle" -> decodeCircleBatch(payload, events::emitCircleClick)
+                    "polyline" -> decodePolylineBatch(payload, events::emitPolylineClick)
+                    "polygon" -> decodePolygonBatch(payload, events::emitPolygonClick)
+                    "groundImage" -> decodeGroundImageBatch(payload, context, events::emitGroundImageClick)
+                    else -> emptyList()
+                }
+            composition.states.addAll(decoded)
+            if (sequence % 100 == 0) {
+                markerTrace(
+                    "overlay append kind=$kind generation=$generation sequence=$sequence " +
+                        "buffer=${composition.states.size} elapsedMs=${SystemClock.elapsedRealtime() - startedAt}",
+                )
+            }
+            withContext(Dispatchers.Main) {
+                events.emitOverlayCompositionBatchProcessed(kind, generation, sequence)
+            }
+        }
+    }
+
+    override fun commitOverlayComposition(
+        kind: String,
+        generation: Int,
+    ) {
+        markerCoroutine.launch {
+            val composition = overlayCompositions[kind]
+            if (composition?.generation != generation) return@launch
+            overlayCompositions.remove(kind)
+            val states = composition.states
+            markerTrace("overlay commit kind=$kind generation=$generation count=${states.size}")
+            // 描き終わりを数える対象（前回に無かった id）。数十万件を数えるので取り込みスレッドで。
+            val progressKind = overlayProgressKind(kind)
+            val shapes = if (progressKind != null) states.map { it as ComponentState } else emptyList()
+            val ids = shapes.mapTo(HashSet(shapes.size * 4 / 3 + 1)) { it.id }
+            val previousIds = overlayCommittedIds[kind].orEmpty()
+            val newStates = shapes.filter { it.id !in previousIds }
+            if (progressKind != null) overlayCommittedIds[kind] = ids
+            withContext(Dispatchers.Main) {
+                val startedAt = SystemClock.elapsedRealtime()
+                // コントローラに渡す前に。最初の到着より先にリストを知らせる。
+                if (progressKind != null) {
+                    overlayAddProgress
+                        .getOrPut(kind) {
+                            OverlayAddProgress(progressKind, mainCoroutine) { drawn ->
+                                events.emitOverlayCompositionBatchProcessed(kind, drawn, OVERLAY_COMPOSITION_COMMITTED)
+                            }
+                        }.begin(mapController, generation, shapes, ids, newStates)
+                }
+                @Suppress("UNCHECKED_CAST")
+                when (kind) {
+                    "circle" -> mapController?.compositionCircles(states as List<CircleState>)
+                    "polyline" -> mapController?.compositionPolylines(states as List<PolylineState>)
+                    "polygon" -> mapController?.compositionPolygons(states as List<PolygonState>)
+                    "groundImage" -> applyGroundImages(states as List<GroundImageState>)
+                }
+                val controller = mapController
+                if (progressKind != null && controller != null) {
+                    overlayAddProgress[kind]?.landed(newStates) { state ->
+                        when (state) {
+                            is CircleState -> controller.hasCircle(state)
+                            is PolylineState -> controller.hasPolyline(state)
+                            is PolygonState -> controller.hasPolygon(state)
+                            else -> false
+                        }
+                    }
+                }
+                markerTrace(
+                    "overlay commit applied kind=$kind count=${states.size} " +
+                        "elapsedMs=${SystemClock.elapsedRealtime() - startedAt}",
+                )
+                // 地表画像には描き終わりの通知が無いので、渡し終えた時点で JS の onAddEnd
+                // （NativeOverlayComposition.ts の OVERLAY_COMPOSITION_COMMITTED）を返す。
+                // 円・線・ポリゴンは OverlayAddProgress が描き終えてから返す。
+                if (progressKind == null) {
+                    events.emitOverlayCompositionBatchProcessed(kind, generation, OVERLAY_COMPOSITION_COMMITTED)
+                }
+            }
+        }
+    }
+
+    private fun overlayProgressKind(kind: String): OverlayKind? =
+        when (kind) {
+            "circle" -> OverlayKind.Circle
+            "polyline" -> OverlayKind.Polyline
+            "polygon" -> OverlayKind.Polygon
+            else -> null
+        }
+
+    private class OverlayComposition(
+        val generation: Int,
+    ) {
+        val states = ArrayList<Any>()
+    }
+
     // ---------------------------------------------------------------- overlays
 
     override fun compositionPolylines(polylines: ReadableArray?) {
@@ -624,7 +770,10 @@ abstract class MapConductorMapViewWrapperBase(context: Context) :
     }
 
     override fun compositionGroundImages(images: ReadableArray?) {
-        val states = groundImageStatesFromReadableArray(images, context, events::emitGroundImageClick)
+        applyGroundImages(groundImageStatesFromReadableArray(images, context, events::emitGroundImageClick))
+    }
+
+    private fun applyGroundImages(states: List<GroundImageState>) {
         val previousIds = groundImageStates.keys
         groundImageStates = states.associateBy { it.id }
         val extensionImages =

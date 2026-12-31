@@ -46,6 +46,28 @@ interface MapConductorMapViewWrapper {
 
     fun updateMarker(payload: ReadableMap?)
 
+    /**
+     * 円・線・ポリゴン・地表画像の一括追加。マーカーと同じ世代プロトコル
+     * （begin → ACK 付きの append → commit）。[kind] は "circle" / "polyline" /
+     * "polygon" / "groundImage"。
+     */
+    fun beginOverlayComposition(
+        kind: String,
+        generation: Int,
+    )
+
+    fun appendOverlayComposition(
+        kind: String,
+        generation: Int,
+        sequence: Int,
+        payload: ReadableMap?,
+    )
+
+    fun commitOverlayComposition(
+        kind: String,
+        generation: Int,
+    )
+
     fun compositionCircles(payload: ReadableArray?)
 
     fun updateCircle(payload: ReadableMap?)
@@ -102,6 +124,23 @@ object MapConductorMapViewCommands {
                 )
             "commitMarkerComposition" -> root.commitMarkerComposition(args?.getInt(0) ?: return)
             "updateMarker" -> root.updateMarker(args?.getMap(0))
+            "beginOverlayComposition" ->
+                root.beginOverlayComposition(
+                    kind = args?.getString(0) ?: return,
+                    generation = args.getInt(1),
+                )
+            "appendOverlayComposition" ->
+                root.appendOverlayComposition(
+                    kind = args?.getString(0) ?: return,
+                    generation = args.getInt(1),
+                    sequence = args.getInt(2),
+                    payload = args.getMap(3),
+                )
+            "commitOverlayComposition" ->
+                root.commitOverlayComposition(
+                    kind = args?.getString(0) ?: return,
+                    generation = args.getInt(1),
+                )
             "compositionCircles" -> root.compositionCircles(args?.getArray(0))
             "updateCircle" -> root.updateCircle(args?.getMap(0))
             "compositionPolylines" -> root.compositionPolylines(args?.getArray(0))
@@ -129,6 +168,8 @@ object MapConductorMapViewCommands {
             "topMapLoaded" to mapOf("registrationName" to "onMapLoaded"),
             "topMarkerCompositionBatchProcessed" to
                 mapOf("registrationName" to "onMarkerCompositionBatchProcessed"),
+            "topOverlayCompositionBatchProcessed" to
+                mapOf("registrationName" to "onOverlayCompositionBatchProcessed"),
             "topMapClick" to mapOf("registrationName" to "onMapClick"),
             "topMapLongClick" to mapOf("registrationName" to "onMapLongClick"),
             "topCameraMoveStart" to mapOf("registrationName" to "onCameraMoveStart"),

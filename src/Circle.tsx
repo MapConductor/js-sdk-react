@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useMapViewScope } from './MapViewScope';
-import { OwnedOverlays } from './OwnedOverlays';
 import { useAddProgress, type AddProgressCallbacks } from './AddProgress';
+import { useOverlayTileActivity } from './OverlayTileActivity';
 import {
   createCircleState,
   type CircleState,
   type OnCircleEventHandler,
   type GeoPoint,
   type Serializable,
+  OwnedOverlays,
+  syncCircleState,
 } from '@mapconductor/js-sdk-core';
 
 export interface CircleStateProps {
@@ -50,11 +52,11 @@ export function Circles({ states, onAddStart, onAddProgress, onAddEnd }: Circles
     const { circleCollector } = useMapViewScope();
     const owned = useMemo(() => new OwnedOverlays(circleCollector, syncCircleState), [circleCollector]);
 
-    const trackAdd = useAddProgress({ onAddStart, onAddProgress, onAddEnd });
+    const trackAdd = useAddProgress({ onAddStart, onAddProgress, onAddEnd }, useOverlayTileActivity('circle'));
 
     useEffect(() => {
         const { added, removedIds } = owned.set(states);
-        trackAdd(added, removedIds);
+        trackAdd(added, removedIds, owned.size);
     }, [states, owned, trackAdd]);
 
     useEffect(() => () => owned.clear(), [owned]);
@@ -62,21 +64,7 @@ export function Circles({ states, onAddStart, onAddProgress, onAddEnd }: Circles
     return null;
 }
 
-function syncCircleState(target: CircleState, source: CircleState): void {
-    if (target.center !== source.center) target.center = source.center;
-    if (target.radiusMeters !== source.radiusMeters) target.radiusMeters = source.radiusMeters;
-    if (target.strokeColor !== source.strokeColor) target.strokeColor = source.strokeColor;
-    if (target.strokeWidth !== source.strokeWidth) target.strokeWidth = source.strokeWidth;
-    if (target.fillColor !== source.fillColor) target.fillColor = source.fillColor;
-    if (target.geodesic !== source.geodesic) target.geodesic = source.geodesic;
-    if (target.clickable !== source.clickable) target.clickable = source.clickable;
-    if (target.zIndex !== source.zIndex) target.zIndex = source.zIndex;
-    if (target.extra !== source.extra) target.extra = source.extra;
-    if (target.onClick !== source.onClick) target.onClick = source.onClick;
-    if (target.onAdded !== source.onAdded) target.onAdded = source.onAdded;
-}
-
-export interface CirclePositionProps {
+export interface CirclePositionProps<TExtra extends Serializable = Serializable> {
     state?: never;
     center: GeoPoint;
     radiusMeters: number;
@@ -87,8 +75,8 @@ export interface CirclePositionProps {
     zIndex?: number | null;
     geodesic?: boolean;
     clickable?: boolean;
-    extra?: Serializable | null;
-    onClick?: OnCircleEventHandler | null;
+    extra?: TExtra | null;
+    onClick?: OnCircleEventHandler<TExtra> | null;
 }
 
 export type CircleProps = CircleStateProps | CirclePositionProps;
@@ -98,7 +86,7 @@ export type CircleProps = CircleStateProps | CirclePositionProps;
  * `CircleCompose.kt#Circle(center, ...)`.
  */
 export function Circle(props: CircleStateProps): null;
-export function Circle(props: CirclePositionProps): React.ReactElement | null;
+export function Circle<TExtra extends Serializable = Serializable>(props: CirclePositionProps<TExtra>): React.ReactElement | null;
 export function Circle(props: CircleProps): React.ReactElement | null {
     if (isCirclePositionProps(props)) {
         return <CircleFromPositionProps {...props} />;

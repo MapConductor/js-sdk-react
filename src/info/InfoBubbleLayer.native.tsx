@@ -5,6 +5,7 @@ import { markerIconExtentPx } from '@mapconductor/js-sdk-core';
 import type { MapViewScope } from '../MapViewScope.native';
 import type { InfoBubbleEntry } from './InfoBubbleEntry';
 import { InfoBubbleOverlay } from './InfoBubbleOverlay.native';
+import { stackInfoBubbles } from './InfoBubbleStacking';
 
 export type MarkerScreenPositionMap = ReadonlyMap<string, Offset>;
 export type InfoBubbleScreenPositionMap = ReadonlyMap<string, Offset>;
@@ -54,7 +55,8 @@ export function InfoBubbleLayer({
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {entries.map((entry) => {
+      {/* Stacked as their markers (north up: this layer is not told the camera's heading). */}
+      {stackInfoBubbles(entries, null).map((entry) => {
         const markerId = entry.markerId ?? entry.id;
         const offset = infoBubbleScreenPositions.get(entry.id) ?? markerScreenPositions.get(markerId);
         if (!offset) return null;
